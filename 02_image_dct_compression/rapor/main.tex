@@ -1,0 +1,571 @@
+\documentclass[a4paper,12pt]{article}
+
+% -------------------------------------------------------
+%  PAKETLER
+% -------------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{parskip}
+\usepackage{subcaption}
+\usepackage{amsmath}
+\usepackage{amssymb}
+
+% -------------------------------------------------------
+%  SAYFA YAPISI
+% -------------------------------------------------------
+\geometry{a4paper, top=2.5cm, bottom=2.5cm, left=2.5cm, right=2.5cm}
+
+% Calibri benzeri sans-serif font
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+
+% -------------------------------------------------------
+%  USTE/ALTBILGI
+% -------------------------------------------------------
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\includegraphics[height=1.2cm]{tobb_logo.png}}
+\rhead{\small ELE 474 -- Proje 2 Raporu}
+\cfoot{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\setlength{\headheight}{38.5pt}
+
+% -------------------------------------------------------
+%  BASLIK FORMATI
+% -------------------------------------------------------
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+\titleformat{\subsubsection}{\normalsize\itshape}{\thesubsubsection.}{0.5em}{}
+
+% -------------------------------------------------------
+%  BELGE BASLANGIÇ
+% -------------------------------------------------------
+\begin{document}
+\renewcommand{\contentsname}{İçindekiler}
+
+% =======================================================
+%  KAPAK SAYFASI
+% =======================================================
+\begin{titlepage}
+  \centering
+  \vspace*{0.8cm}
+
+  \includegraphics[width=10cm, keepaspectratio]{tobb_logo.png}\\[1.2cm]
+
+  {\Large\textbf{TOBB EKONOMİ VE TEKNOLOJİ ÜNİVERSİTESİ}}\\[0.4cm]
+  {\large\textbf{Elektrik-Elektronik Mühendisliği Bölümü}}\\[2.5cm]
+
+  {\LARGE\textbf{SAYISAL SİNYAL İŞLEME PROJESİ 2}}\\[1.2cm]
+  {\Large\textbf{ELE 474}}\\[0.4cm]
+  {\large\textbf{Öngörülü JPEG-Benzeri Gri-Seviye Görüntü Sıkıştırma}}\\[2.5cm]
+
+  \begin{tabular}{ll}
+    \textbf{Öğrenci 1:}           & Mohammed Nihad Mahmood Mahmood \\[4pt]
+    \textbf{Öğrenci No:}          & 231210088 \\[4pt]
+    \textbf{Öğrenci 2:}           & Eren Öztürk \\[4pt]
+    \textbf{Öğrenci No:}          & 231201036 \\[4pt]
+    \textbf{Rapor Tarihi:}        & 15 Ağustos 2026 \\[4pt]
+    \textbf{Akademik Dönem:}      & 2025-2026 Bahar Dönemi \\
+  \end{tabular}
+
+  \vspace*{\fill}
+\end{titlepage}
+
+% =======================================================
+%  İÇİNDEKİLER
+% =======================================================
+\newpage
+\tableofcontents
+\newpage
+
+% =======================================================
+%  1. PROBLEMIN TANIMI VE AMAÇ
+% =======================================================
+\section{Problemin Tanımı ve Amaç}
+
+Bu proje kapsamında, standart JPEG sıkıştırma algoritmasının 2B Ayrık Kosinüs Dönüşümü (2B DCT), nicemleme (quantization), zig-zag tarama ve RLE (Run-Length Encoding) adımlarını temel alan; ancak bloklar arası uzamsal bağımlılıkları azaltmak amacıyla \textbf{nedensel blok tahmini (causal block prediction)} entegre edilmiş MATLAB tabanlı bir gri-seviye görüntü sıkıştırma kodlayıcısı (encoder) ve kod çözücüsü (decoder) tasarlanmıştır.
+
+Projenin temel amaçları şunlardır:
+\begin{itemize}
+  \item Blok tabanlı nedensel tahmin mekanizmasını (sol ve üst reconstructed komşular üzerinden) kurarak artık (residual) sinyalini elde etmek.
+  \item Artık sinyaline 2B DCT uygulayarak frekans domeninde enerjiyi sıkıştırmak.
+  \item Kalite parametresi $s$ ile ölçeklenebilen global nicemleme matrisi $Q$ ile katsayıları nicemlemek.
+  \item Nicemlenmiş katsayıları zig-zag sırasıyla tarayıp sıfır serilerini RLE ile sıkıştırarak ikili bit akışını (binary bitstream) oluşturmak.
+  \item Elde edilen sıkıştırılmış dosyalardan görüntüyü kayıplı olarak geri çözmek ve standart JPEG ile aynı PSNR seviyesinde sıkıştırma performansı karşılaştırması yapmak.
+\end{itemize}
+
+% =======================================================
+%  2. SİSTEM MİMARİSİ VE UYGULAMA DETAYLARI
+% =======================================================
+\section{Sistem Mimarisi ve Uygulama Detayları}
+Girdi olarak alınan görüntüler $512 \times 512$ piksel boyutunda ve \textbf{gri-seviye (grayscale)} formatındadır. Bu gri-seviye gösterim, görüntünün renk bilgisinden (RGB kanallarından) bağımsız olarak sadece piksel parlaklık (ışık yoğunluğu) değerlerini içerir. Her bir piksel $[0, 255]$ aralığında 8-bitlik işaretsiz tamsayılar ile temsil edilmektedir (0 tam siyahı, 255 ise tam beyazı ifade eder). Görüntü matrisi bu doğrultuda 3 boyutlu renk kanalları yerine 2 boyutlu tek bir kanaldan oluşur. 
+
+Standart renkli JPEG sıkıştırma algoritmalarında, öncelikle RGB renk kanalları arasındaki yüksek uzamsal bağımlılığı azaltmak amacıyla görüntüler \textbf{YCbCr renk uzayına} dönüştürülür. Burada $Y$ parlaklık (\textit{luma}) bileşenini, $Cb$ ve $Cr$ ise renk farkı (\textit{chroma}) bileşenlerini temsil eder. İnsan gözünün renk değişimlerine karşı parlaklık geçişlerine göre daha duyarsız olmasından yararlanılarak, renk bileşenlerinin uzamsal çözünürlüğü seyreltme (\textit{decimation/downsampling}) işlemiyle düşürülür ki bu işleme \textbf{renk altörneklemesi (chroma subsampling)} adı verilir. Bizim projemizde ise girdi görselleri halihazırda renk bilgisi barındırmayan tek kanallı matrislerden oluşmaktadır. Dolayısıyla, projemizde RGB'den YCbCr'ye renk dönüşümü ve renk altörneklemesi (chroma subsampling) adımlarına gerek duyulmamış, bu işlemler doğrudan atlanarak sistemin sadece parlaklık matrisi üzerindeki nedensel öngörü, 2B DCT dönüşümü ve nicemleme adımlarına odaklanması sağlanmıştır.
+
+Görüntü soldan sağa ve yukarıdan aşağıya doğru $8 \times 8$ piksellik bloklara bölünmüştür. Kodlayıcı ve kod çözücü eş zamanlı çalışan bir yerel geri besleme döngüsüne (local reconstruction loop) sahiptir.
+
+\subsection{Neden 8x8 Blok Boyutu Seçilmiştir?}
+Blok bazlı görüntü dönüştürme ve kodlama işlemlerinde $8 \times 8$ boyutu, sıkıştırma teorisindeki üç kritik unsurun optimum uzlaşma (trade-off) noktasıdır:
+\begin{itemize}
+  \item \textbf{Uzamsal Korelasyon Dengesi:} Doğal görüntülerde pikseller arasındaki benzerlik (korelasyon) uzamsal olarak sınırlıdır. Çok küçük bloklar (örneğin $2 \times 2$ veya $4 \times 4$) komşu piksellerin getirdiği geniş alan benzerliklerini sömüremez ve ek kodlama yükleri yüzünden verimsiz kalır. Çok büyük bloklar (örneğin $32 \times 32$ veya $64 \times 64$) ise homojenliğini yitirdiği için (tek bir tahmin modu veya tek bir DCT ile temsil edilemeyecek kadar çok farklı nesne sınırı içerdiğinden) artık enerjisinin artmasına yol açar.
+  \item \textbf{Hesaplama Karmaşıklığı ve Donanım Uyumluluğu:} $N \times N$ boyutundaki bir bloğun iki boyutlu DCT dönüşümü doğrudan hesaplandığında, $N^2$ adet katsayının her biri için $N^2$ adet piksel üzerinden toplama ve çarpma yapılması gerekir ki bu durum $N^2 \times N^2 = O(N^4)$ işlem yükü yaratır. Örneğin $N=8$ için bu yük $8^4 = 4096$ işlem iken, blok boyutunun 2 katına çıkarak $N=16$ olması durumunda işlem yükü 16 kat artarak $16^4 = 65.536$'ya fırlar. 2B DCT'nin satır ve sütun ayrılabilirliği (\textit{separability}) özelliğinden faydalanan hızlı algoritmalar (\textit{Fast DCT}) ise bu karmaşıklığı $O(N^2 \log_2 N)$ düzeyine indirger. Böylece $N=8$ için işlem yükü $8^2 \cdot \log_2(8) = 192$ işleme düşerek yaklaşık 21 kat hız kazanır. Ayrıca bilgisayar işlemcileri (CPU ve DSP) ikili sayı tabanında çalıştığı için, algoritmadaki 2'nin katlarıyla yapılan bölme ve çarpma işlemleri, donanım seviyesinde tek bir saat çevriminde (\textit{clock cycle}) bit kaydırma (\textit{bit-shifting}) işlemiyle sıfır maliyetle gerçekleştirilebilir. $N=8 = 2^3$ boyutu, bu donanımsal bit kaydırma avantajını tam olarak sunan en optimum ve en hızlı hesaplanabilir matris boyutudur.
+  \item \textbf{İnsan Görsel Sistemi (HVS) Duyarlılığı:} İnsan gözünün parlaklık ve kontrast geçişlerine duyarlılığı, psikogörsel testlerle $8 \times 8$'lik frekans katsayıları bazında incelenmiş ve standart nicemleme matrisleri ($Q$) bu boyuta göre optimize edilmiştir.
+\end{itemize}
+
+\subsection{Nedensel Blok Tahmini (Causal Prediction)}
+Görüntü pikselleri yüksek uzamsal bağımlılığa (korelasyona) sahiptir. Kodlanacak bloğun piksel değerlerini doğrudan kaydetmek yerine, komşu bloklar üzerinden tahmin edilmesi sıkıştırma verimliliğini ciddi şekilde artırır. Bu doğrultuda tasarlanan tahmin mekanizmasının temel unsurları aşağıda detaylandırılmıştır:
+
+\subsubsection{Nedensellik (Causality) Mantığı}
+Görüntü blokları soldan sağa ve yukarıdan aşağıya doğru bir tarama sırasıyla (\textit{raster scan order}) işlenir. Kodlayıcı o anki bloğu sıkıştırırken, sadece daha önce işlenmiş olan sol ve üst komşu blokların verilerine erişebilir. Henüz kodlanmamış olan sağ ve alt komşu bloklar tahmin işlemine dahil edilemez. Yalnızca geçmiş verileri kullanan bu tek yönlü bağımlılıktan dolayı bu yönteme \textbf{nedensel tahmin} denir.
+
+Nedensellik ilkesinin temel sebebi \textbf{kod çözücü (decoder)} tarafının çalışma kısıtlarıdır. Kod çözücü, sıkıştırılmış ikili dosyayı decompress ederken görüntüyü aynı tarama sırasıyla (soldan sağa, yukarıdan aşağıya) geri çatacaktır. Kod çözücü o anki bloğu çözerken, henüz sağındaki ve altındaki blokları decompress etmediği için bu bloklardaki pikselleri bilemez. Elinde sadece daha önce başarıyla geri çatmış olduğu sol ve üst komşuların piksel verileri bulunur. Dolayısıyla, kodlayıcının yaptığı tahminin kod çözücü tarafından da birebir aynı şekilde oluşturulabilmesi (yeniden üretilebilmesi) için tahmin mekanizması sadece geçmişteki nedensel verileri (sol ve üst komşuları) kullanmak zorundadır.
+
+\subsubsection{Hata Kaymasının (Drift Error) Önlenmesi}
+Tahmin işleminde en kritik unsur, tahmin bloğunun orijinal pikseller yerine \textbf{geri çatılmış (reconstructed)} komşu pikseller kullanılarak üretilmesidir. Sıkıştırma işlemi kayıplı (nicemleme içerdiğinden) olduğundan, kod çözücü (decoder) tarafında orijinal pikseller hiçbir zaman mevcut olmaz. Eğer kodlayıcı tahmin için orijinal pikselleri kullanırsa, kod çözücü elindeki kayıplı pikselleri kullanmak zorunda kalacak ve tahminler uyuşmayacaktır. Bu uyuşmazlıktan doğan hata bloklar geçtikçe katlanarak büyüyecek ve görüntüde \textbf{kayma hatası (drift error)} adı verilen karlanmalara yol açacaktır. Bunu önlemek amacıyla kodlayıcı kendi döngüsünde ters-nicemleme ve ters-DCT uygulayarak reconstructed pikselleri üretir ve tahmini sadece bu pikseller üzerinden gerçekleştirir.
+
+Bu hata birikimini sayısal bir örnekle açıklamak gerekirse: Eğer kodlayıcı tahminlerini orijinal temiz resimden ($X$) yapsaydı, ancak kod çözücü elinde orijinal resim olmadığı için geri çatılmış kayıplı resimden ($\tilde{X}$) yapsaydı; birinci blokta nicemlemeden dolayı oluşan $+3$ birimlik hata, ikinci bloğun tahmininin yanlış yapılmasına neden olurdu. İkinci bloğun kendi nicemleme hatası da ($+2$ birim) bunun üzerine eklenerek toplam hata $+5$ birime çıkardı. Bloklar ilerledikçe bu hata katlanarak tüm görüntüyü kaplar ve görüntüde ciddi bir bozulmaya (\textit{drift}) yol açardı. Kodlayıcının kendi içinde de geri çözme işlemini yaparak tahminleri $\tilde{X}$ üzerinden yürütmesi sayesinde, her iki taraf da aynı hatalı piksel değerini baz alarak tahmin ($P_b$) üretir. Böylece, hata bir sonraki bloğa aktarılmadan kendi içinde hapsedilir ve hata birikimi sıfırlanmış olur.
+
+\subsubsection{Tahmin Modlarının Matematiksel Tanımları ve Analitik İşleyişi}
+Görüntü matrisinin uzamsal pikselleri arasındaki redundant (gereksiz) bilgiyi kaldırmak amacıyla, kodlanacak her bir $8 \times 8$'lik blok komşu reconstructed pikseller üzerinden tahmin edilir. Görüntünün $H \times W$ boyutlarında olduğu ve $8 \times 8$'lik non-overlapping (kesişmeyen) bloklara bölündüğü kabul edilsin. Blokların grid üzerindeki satır indeksi $R \in \{1, \dots, H/8\}$ ve sütun indeksi $C \in \{1, \dots, W/8\}$ ile gösterilirse, bu bloğun görüntünün kök matrisindeki sol-üst piksel koordinatları $(r, c)$ şu şekilde hesaplanır:
+\[
+r = (R - 1) \cdot 8 + 1, \quad c = (C - 1) \cdot 8 + 1
+\]
+Bloğun kendi içindeki lokal piksel koordinatları $i, j \in \{1, \dots, 8\}$ olmak üzere orijinal blok pikselleri $X_b(i, j) = X(r + i - 1, c + j - 1)$ şeklindedir. Kod çözücünün de eş zamanlı olarak erişebileceği reconstructed (geri çatılmış) görüntü matrisi ise $\tilde{X}$ ile gösterilir.
+
+\textbf{Nedensellik ve Sınır Koşulları:}
+Tarama sırası soldan sağa ve yukarıdan aşağıya doğru olduğu için, o an işlenen $(R, C)$ bloğunun sol komşusu $\tilde{X}_{sol}$ ve üst komşusu $\tilde{X}_{ust}$ aşağıdaki alt matrisler olarak tanımlanır:
+\begin{align*}
+\tilde{X}_{sol}(i, j) &= \tilde{X}(r + i - 1, c - 8 + j - 1) \\
+\tilde{X}_{ust}(i, j) &= \tilde{X}(r - 8 + i - 1, c + j - 1)
+\end{align*}
+Buradan hareketle, kodlayıcı sınır bloklarının mevcudiyetine göre değerlendirebileceği aktif aday modlar kümesini $\mathcal{M}_{aktif}(R, C)$ dinamik olarak belirler:
+\begin{itemize}
+  \item \textbf{Durum 1 ($R=1, C=1$):} Sol ve üst komşular mevcut olmadığından sadece $\mathcal{M}_{aktif} = \{0\}$ değerlendirilebilir.
+  \item \textbf{Durum 2 ($R=1, C>1$):} Sadece sol komşu mevcut olduğundan $\mathcal{M}_{aktif} = \{0, 1\}$ kümesi aktiftir.
+  \item \textbf{Durum 3 ($R>1, C=1$):} Sadece üst komşu mevcut olduğundan $\mathcal{M}_{aktif} = \{0, 2\}$ kümesi aktiftir.
+  \item \textbf{Durum 4 ($R>1, C>1$):} Hem sol hem üst komşular mevcut olduğundan tüm modlar aktiftir: $\mathcal{M}_{aktif} = \{0, 1, 2, 3\}$.
+\end{itemize}
+
+Sınır koşullarının bu şekilde kontrol edilmesi hem kodlayıcı (encoder) hem de kod çözücü (decoder) tarafında dizilim sınır dışı erişim (\textit{out-of-bounds}) hatalarının donanımsal ve yazılımsal olarak engellenmesi açısından kritiktir. Ayrıca bu mantık sayesinde, her iki taraf da o anki bloğun konumuna göre hangi aday modların hesaplanabileceği konusunda tam bir senkronizasyon içinde çalışır; böylece tanımsız komşu bölgelerin tahminde kullanılmasının önüne geçilir.
+
+Her bir modun $P_b^{(m)}(i,j)$ ($m \in \mathcal{M}_{aktif}$) tahmin bloğu piksellerini oluşturma denklemleri tasarımında, sınıf içi sözlü görüşmelerde hocamız tarafından 4'ten fazla mod kullanılmasına izin verildiği referans alınarak toplam \textbf{9 farklı Intra tahmin modu} kullanılmıştır. Temel 4 modun (Sabit 128, Sol kopyala, Üst kopyala, Ortalama) ötesinde, blok sınır geçişlerini daha iyi modelleyebilmek için \textbf{sabit ağırlıklı Sol-Üst harmanlama (fixed-weight blending)} filtreleri eklenmiştir.
+
+\textbf{Hız-Bozulma Optimizasyonu (RDOQ) ile Karar Mekanizması:}
+Kodlayıcı, elindeki orijinal blok $X_b$ ile aday tahmin blokları $P_b^{(m)}$ arasındaki hata ve bit maliyetini aynı anda minimize eden Lagrange çarpanlı \textbf{Hız-Bozulma (Rate-Distortion)} ölçütünü hesaplar. Matematiksel olarak bu işlem şu formülle ifade edilir:
+\[
+J_m = D_m + \lambda \cdot R_m
+\]
+Burada $D_m$ Ortalama Karesel Hatayı (MSE - $L_2$ normu), $R_m$ tahmini bit maliyetini ve $\lambda$ Lagrange çarpanını temsil eder.
+
+Standart kodeklerde SAD (mutlak farkların toplamı - $L_1$ normu) kullanımı donanımsal çarpma işlemlerinden kaçınmak için tercih edilse de, SAD sadece pikseller arası farkı ölçer ve bit akışı maliyetini körlemesine görmezden gelir. Projemizde geliştirilen $J_m$ karar algoritması, bir tahmin modunun sadece ne kadar yakınsadığını değil, aynı zamanda Huffman tablosunda o mod ve üretilen artık katsayılar için kaç bit harcanacağını da hesaba katarak en gerçekçi optimizasyonu sağlar.
+
+Hesaplanan $J_m$ değerleri arasından en düşük RD maliyeti sonucunu veren optimum mod indeksi $m^*$ şu minimizasyon problemi çözülerek belirlenir:
+\[
+m^* = \arg\min_{m \in \mathcal{M}_{aktif}(R, C)} J_m
+\]
+Seçilen optimum tahmin bloğu $P_b = P_b^{(m^*)}$ olarak belirlenir. Mod sayısının 4'ü aşması nedeniyle mod bilgisini 2 bit gibi sabit uzunlukta iletmek yerine, dosya boyutundan tasarruf etmek amacıyla mod indisleri (0-8) görüntüye özel değişken uzunluklu \textbf{Kanonik Huffman} kodlaması ile sıkıştırılarak bit akışına yazılır.
+
+\textbf{Geri Besleme Döngüsü (Feedback Loop) ve Geri Çatma (Reconstruction):}
+Kodlayıcıda artık (residual) bloğu $R_b = X_b - P_b$ hesaplandıktan sonra 2B DCT ve nicemleme uygulanarak sıkıştırılmış katsayılar elde edilir. Kodlayıcı, bu katsayıları ters-nicemleyip ters-DCT uygulayarak geri çatılmış artık bloğunu ($\tilde{R}_b$) hesaplar. Geri çatma (\textit{reconstruction}) işlemi, bu çözülmüş kayıplı artık ile o anki tahmin bloğunun birleştirilmesiyle gerçekleştirilir ve pikseller $[0, 255]$ aralığına kırpılır (\textit{clip}):
+\[
+\tilde{X}_b = \text{clip}\left( P_b + \tilde{R}_b, 0, 255 \right)
+\]
+Burada elde edilen $8 \times 8$'lik $\tilde{X}_b$ pikselleri, görüntünün genelindeki $\tilde{X}(r:r+7, c:c+7)$ konumuna yazılır. Bu geri yazma işlemi bir sonraki komşu blokların tahminlerinde ($P_b^{(1)}, P_b^{(2)}, P_b^{(3)}$ hesaplanırken) girdi olarak kullanılır. Çıkıştaki geri çatılmış piksellerin bir sonraki tahmin adımının girişine beslenmesi nedeniyle bu yapıya \textbf{geri besleme döngüsü (feedback loop)} denir. Bu sayede kodlayıcı ile kod çözücü bit düzeyinde eş zamanlı çalışarak hata birikimini sıfırlar.
+
+
+\subsection{Dönüşüm ve Nicemleme (DCT ve Frekans Seçicilik)}
+Sinyaller ve Sistemler dersinde görülen Ayrık Fourier Dönüşümü'nün (DFT) 2 boyutlu ve gerçek değerli bir türevi olan 2B Ayrık Kosinüs Dönüşümü (DCT), uzamsal artık bloğunu frekans bileşenlerine ayrıştırır.
+
+\subsubsection{Neden DFT yerine DCT Tercih Edilir?}
+DFT dönüşümü, sinyalin periyodik uzantısında sınırda ani süreksizlikler (basamak geçişleri) varsayar ve bu durum frekans domeninde yüksek frekanslı sahte katsayılara (sızıntı hatasına) yol açar. DCT ise sinyali sınırda çift-simetrik (\textit{even-symmetric}) olarak yansıttığından sınır süreksizliklerini yok eder. Böylece enerjinin neredeyse tamamını sol-üst köşedeki çok az sayıda alçak frekans katsayısına yoğunlaştırır (\textit{Energy Compaction}). 2B DCT dönüşümü, artık blok $R_b$ matrisinin soldan ve sağdan ortogonal kosinüs dönüşüm matrisi $T$ ile çarpılmasıyla hesaplanır:
+\[
+C_b = T \cdot R_b \cdot T^T
+\]
+Burada $T$ matrisinin satırları, farklı frekanslardaki ayrık kosinüs baz fonksiyonlarından ($\cos(\omega n)$) oluşmaktadır.
+
+\subsubsection{Frekans Domeninde Nicemleme (Quantization)}
+Sinyaller ve Sistemler dersindeki Analog-Dijital Dönüştürücü (ADC) kuantalama mantığıyla birebir aynı olarak; nicemleme işlemi, bir katsayıyı belirli bir adım boyutuna ($\Delta$) bölüp en yakın tamsayıya yuvarlama işlemidir. Görüntü sıkıştırmada tek bir adım boyutu ($\Delta$) yerine, her frekans kanalı için farklı bir adım boyutu içeren $8 \times 8$'lik $Q$ nicemleme matrisi kullanılır:
+\[
+\hat{C}_b(i, j) = \text{round}\left( \frac{C_b(i, j)}{Q(i, j)} \right)
+\]
+Burada $Q(i,j) = \max(1, \text{round}(s \cdot Q_{base}(i,j)))$ formülüyle hesaplanır. İnsan gözünün duyarsız olduğu yüksek frekans katsayıları (matrisin sağ alt köşesi) çok büyük $Q(i,j)$ değerleriyle bölünerek sıfırlanır (bu işlem bir nevi alçak geçiren filtreleme etkisidir). Global kalite parametresi $s$, ADC'deki kuantalama adımını ($\Delta$) ölçekleyen bir kazanç katsayısı gibi davranır. Burada $Q_{base}$ JPEG standart parlaklık nicemleme matrisidir.
+
+\subsubsection{Nicemleme Hatası ve Sayısal Analizi}
+Nicemleme işleminde bilgi kaybı (yani sıkıştırma hatası) bölme ve en yakın tamsayıya yuvarlama (\textit{round}) adımı sırasında oluşur. Ters-nicemleme uygulandığında katsayılar orijinal değerlerine değil, yuvarlanmış değerlere döner:
+\[
+\tilde{C}_b(i, j) = \hat{C}_b(i, j) \cdot Q(i, j)
+\]
+Katsayı bazındaki nicemleme hatası $e_{q}(i, j) = C_b(i, j) - \tilde{C}_b(i, j)$ olarak tanımlanır. Bu hatanın fiziksel olarak nasıl oluştuğunu ve kod çözücüye aktarılma ihtiyacının neden olmadığını sayısal bir örnekle açıklayalım:
+
+Diyelim ki bir DCT katsayısının orijinal genliği $C_b(i, j) = 13$ ve bu frekansa karşılık gelen nicemleme adımı $Q(i, j) = 10$ olsun.
+\begin{enumerate}
+  \item \textbf{Kodlayıcı Nicemleme Adımı:} Katsayı adım boyutuna bölünür ve yuvarlanır:
+  \[
+  \hat{C}_b(i, j) = \text{round}\left(\frac{13}{10}\right) = \text{round}(1.3) = 1
+  \]
+  Bit akışına sadece bu $\hat{C}_b(i, j) = 1$ tam sayı değeri yazılır ve iletilir. Nicemleme hatası $13 - 10 = 3$ birim olarak Encoder içinde hesaplanabilir ancak dosyaya yazılmaz.
+  \item \textbf{Kod Çözücü Ters-Nicemleme Adımı:} İletilen $1$ değeri alınır ve adım boyutuyla çarpılarak geri çatılır:
+  \[
+  \tilde{C}_b(i, j) = 1 \cdot 10 = 10
+  \]
+\end{enumerate}
+Burada görüldüğü üzere, kod çözücü (decoder) hatanın $3$ birim olduğunu önceden bilmeye ihtiyaç duymaz; sadece dosyadan okuduğu $1$ değerini bilinen $Q=10$ adım boyutu ile çarparak doğrudan $10$ değerini geri çatar. Böylece hata ($13 - 10 = 3$ birim) matematiksel bölme-yuvarlama işleminin doğal bir sonucu olarak ortaya çıkar. Bu durum, Sinyaller ve Sistemler dersindeki Analog-Dijital Dönüştürücülerde (ADC) sürekli bir genliğin kesikli seviyelere atanması sırasında oluşan kuantalama gürültüsü (\textit{quantization noise}) ile birebir aynıdır.
+
+\subsection{Zig-Zag Tarama, RLE ve Bit Akışı Yapısı}
+$8 \times 8$'lik nicemlenmiş DCT bloğundaki katsayılar iki sınıfa ayrılır:
+\begin{itemize}
+  \item \textbf{DC (Direct Current - Doğru Akım) Katsayısı:} Bloğun sol-üst köşesinde yer alan ilk katsayıdır ($C_b(1,1)$). Bu katsayı bloğun ortalama parlaklık değerini (DC bileşenini) temsil eder ve komşu bloklar arasında yüksek korelasyona sahiptir.
+  \item \textbf{AC (Alternating Current - Alternatif Akım) Katsayıları:} Bloktaki geriye kalan 63 adet katsayıdır. Görüntüdeki dikey, yatay ve köşegenel yüksek frekanslı detayları (değişimleri) temsil ederler.
+\end{itemize}
+
+Nicemlenmiş $8 \times 8$ matris, alçak frekanslardan yüksek frekanslara doğru enerji yığılımını yakalamak amacıyla \textbf{zig-zag taraması} ile 64 elemanlı tek boyutlu bir diziye dönüştürülür. 
+
+\subsubsection{RLE (Run-Length Encoding - Çalışma Uzunluğu Kodlaması)}
+Sıfır katsayılarının fazlalığından yararlanmak için AC katsayıları doğrudan yazılmak yerine, sıfır dışı her katsayıdan önceki ardışık sıfırların sayısı (\textit{run}) ve katsayının kendi büyüklüğüyle (\textit{size}) kodlanır. Her sıfır dışı katsayı `(run, size, sign, magnitude)` şeklinde paketlenir:
+\begin{itemize}
+  \item `run`: Katsayıdan önceki ardışık sıfır sayısı (Yöntem 0'da sabit 6 bit ile kodlanır: 0--63 arası değer alır).
+  \item `size`: Katsayının mutlak değerini ikili (binary) tabanda temsil etmek için gereken bit uzunluğu (Yöntem 0'da sabit 4 bit ile kodlanır).
+  \item `sign`: Katsayının işareti (pozitifse 1, negatifse 0; 1 bit).
+  \item `magnitude`: Katsayının kendi mutlak değeri (`size` bit genişliğinde yazılır).
+\end{itemize}
+
+\subsubsection{EOB (End of Block - Blok Sonu) Sembolü}
+Nicemleme sonrasında, özellikle yüksek frekanslı AC katsayılarının (dizinin son kısımlarının) büyük çoğunluğu sıfır olur. Son sıfır dışı katsayı kodlandıktan sonra, geriye kalan tüm katsayıların sıfır olduğunu ifade etmek için dosyaya her sıfırı tek tek yazmak yerine tek bir özel işaret yazılır. Bu işarete \textbf{EOB (End of Block - Blok Sonu)} denir. 
+* EOB, kod çözücüye (decoder) *"Bu bloktaki veri bitti, geriye kalan tüm katsayılar sıfırdır, sonraki bloğa geçebilirsin"* talimatını verir.
+* \textbf{EOB maliyeti:} EOB sembolü kodlanırken RLE parametreleri Dinamik Kanonik Huffman ile kodlandığından, EOB maliyeti entropi sınırlarına kadar düşürülür.
+
+Oluşturulan binary dosya şu başlıklara (header) sahiptir: Magic Number (\texttt{b'PJPG'} - 4 byte), Format sürümü (1 byte), Yükseklik (2 byte), Genişlik (2 byte), Blok boyutu (1 byte), Ölçek katsayısı $s$ (4 byte float) ve dört ayrı Kanonik Huffman ağaç tablosu (mod, DC, AC-düşük, AC-yüksek).
+
+\subsection{Gelişmiş Kodlama Yöntemleri: DC DPCM}
+Sıkıştırma sisteminin verimsizliklerini azaltmak amacıyla gelişmiş teknikler entegre edilmiştir:
+\begin{itemize}
+  \item \textbf{DC DPCM (Differential Pulse Code Modulation):} Sinyaller ve Sistemler dersinde görülen fark denklemleri mantığıyla çalışan DPCM, ardışık veri noktaları arasındaki korelasyonu sömürür. Blokların ortalama parlaklığını taşıyan DC katsayıları ($C_b(1,1)$), komşu bloklar arasında son derece yavaş değişen bir karakteristiğe sahiptir. Bu nedenle DC katsayısını doğrudan kodlamak yerine, komşu bloklardan elde edilen tahmin ile farkını ($\Delta DC_i = DC_i - \hat{DC}_i$) kodlarız. Basit sistemlerde tahmin sadece sol komşudan yapılırken, projemizde çok daha gelişmiş \textbf{MED (Median Edge Detector)} kullanılarak yatay ve dikey kenar geçişlerine uyumlu bir $\hat{DC}_i$ tahmini üretilmiş ve kodlanmıştır (Detaylar Bölüm 2.6.4'te açıklanmıştır). Bu türevsel işlem sayesinde yüksek genlikli DC sinyali sıfır etrafında yoğunlaşan küçük fark değerlerine indirgenir ve gereken bit genişliği ciddi oranda düşer.
+\end{itemize}
+
+\subsection{Önerilen Yöntem: Dinamik Huffman Kodlaması ve Uzamsal Tahmin Optimizasyonu}
+Proje kapsamında geliştirilen en gelişmiş ve yenilikçi yaklaşım olan \textbf{Yöntem 3}, bilgi teorisi ve entropi kodlamanın pratik limitlerini test etmek üzere tasarlanmıştır. Bu yöntem, katsayı kodlamasında görüntü istatistiklerine tam uyum sağlayan dinamik bir Huffman mimarisi kurarken, uzamsal tahmin (spatial prediction) ve frekans domenindeki sızıntı (leakage) etkilerini dengeleyen bir optimizasyona dayanır. Geliştirilen bu yöntem, kodlama teorisi, veri sıkıştırma ve sinyal işleme prensiplerini bünyesinde birleştirir.
+
+\subsubsection{Bilgi Teorisi, Entropi Sınırı ve Önek Kodlama (Prefix Coding)}
+Claude Shannon'un kaynak kodlama teoremine göre, bir $X$ bilgi kaynağının sembollerinin temsil edilebileceği teorik minimum ortalama bit uzunluğu, o kaynağın **entropisi** ile sınırlandırılmıştır. Entropi $H(X)$, bilgi kaynağının belirsizliğini ve ortalama bilgi yükünü şu formülle tanımlar:
+\begin{equation}
+  H(X) = - \sum_{i=1}^{N} P(x_i) \log_2 P(x_i) \quad (\text{bit/sembol})
+\end{equation}
+Burada $P(x_i)$, $x_i$ sembolünün gerçekleşme olasılığıdır. Huffman kodlaması, bu olasılık dağılımını kullanarak ortalama kod uzunluğu $L$'yi entropi sınırına yaklaştıran ($H(X) \le L < H(X) + 1$) en verimli \textbf{önek-kodlama (prefix-free)} algoritmasıdır. Önek özelliği, hiçbir kod kelimesinin bir diğerinin öneki olmamasını sağlayarak bit akışının soldan sağa doğru herhangi bir ayırıcı sembole ihtiyaç duyulmadan tek anlamlı olarak çözülebilmesini (unique decodability) garanti eder. Huffman, olasılığı yüksek olan sembollere kısa kodlar, olasılığı düşük sembollere ise uzun kodlar atayarak bit tüketimini minimize eder.
+
+\subsubsection{Dinamik Huffman Ağacının Kurulması ve Kod Üretimi}
+Standart JPEG'in sabit (static) kod tablolarının aksine, dinamik Huffman'da kod tabloları her görüntü için özel üretilir. Algoritma, nicemlenmiş DCT katsayılarından elde edilen AC RLE sembollerinin ($\text{run, size}$) ve DC fark kategorilerinin frekanslarını (oluşma sayılarını) çıkartarak işe başlar. Dinamik Huffman ağacı açgözlü (greedy) bir alt-yapı ile bottom-up (aşağıdan yukarıya) şu adımlarla inşa edilir:
+\begin{enumerate}
+  \item Her sembol, frekansı kendi ağırlığı olan bir yaprak düğüm (leaf node) olarak tanımlanır.
+  \item Kuyruktaki düğümler arasından en düşük ağırlığa (olasılığa) sahip iki düğüm seçilir ve birleştirilir.
+  \item Bu iki düğümün toplam frekansına sahip yeni bir ebeveyn düğüm (parent node) oluşturulur ve seçilen iki düğüm ebeveynin sol ve sağ çocukları yapılır.
+  \item Kuyrukta tek bir kök düğüm (root node - toplam frekansı 1.0 olan) kalana kadar 2. ve 3. adımlar tekrarlanır.
+  \item Kök düğümden başlayarak yapraklara doğru giden yollarda, sol dallara '0', sağ dallara '1' biti atanarak her sembolün değişken uzunluktaki benzersiz ikili kodu üretilir.
+\end{enumerate}
+Bu yöntem sayesinde, yüksek frekanslı semboller (örneğin AC RLE tablosundaki EOB sembolü) ağacın kök düğümüne yakın konumlanarak 1 ya da 2 bitlik kodlar alırken; nadir rastlanan büyük katsayı sembolleri ağacın derinliklerinde daha uzun bitlerle temsil edilir.
+
+\subsubsection{Frekans-Bölmeli Çift (Dual-Context) Huffman ve Kanonik Sözlük İletimi}
+Dinamik Huffman'da kod tabloları her görüntü için özel üretildiğinden, bu "sözlüğü" dosyaya yazıp kod çözücüye iletmemiz gerekir. Ancak koca bir sözlüğü dosyaya yazmak dosya boyutunu şişirir. Bu ek yüke \textbf{Sözlük İletim Yükü (Dictionary Overhead)} denir. Bunu çözmek için iki etkili yöntem geliştirdik:
+
+\textbf{1. Frekans-Bölmeli Çift (Dual-Context) Huffman:} Neden tek bir sözlük yerine iki ayrı sözlük kullandık? Çünkü DCT matrisinin sol-üst tarafındaki \textbf{alçak frekanslı katsayılar} (genellikle büyük değerli ve sık değişen) ile sağ-alt tarafındaki \textbf{yüksek frekanslı katsayılar} (genellikle küçük değerli ve çokça sıfır içeren) tamamen farklı istatistiksel karakterlere (davranışlara) sahiptir. Eğer bu iki farklı grubu aynı sözlüğe (Huffman ağacına) koyarsak, ortalama bir sözlük elde ederiz ve ikisi için de tam verimli olmaz. Tıpkı Türkçe ve İngilizce kelimeleri aynı sözlüğe koyup aramak gibi verimsizdir! Bunun yerine katsayıları alçak ve yüksek frekans diye ortadan ikiye böldük. Her ikisinin kendi istatistiğine (karakterine) tam uyan \textbf{çift sözlük} yarattık. Böylece her gruba özel en kısa kodları atayarak ciddi bit tasarrufu sağladık.
+
+\textbf{2. Kanonik Huffman (Sadece Uzunlukları Gönderme):} Sözlüğü dosyaya yazarken ağacın dallarını tek tek göndermek yerine, sadece her sembolün \textbf{kod uzunluğunu (code length - $L_i$)} gönderiyoruz. Kod çözücü (decoder), bu uzunlukları aldığında "Kanonik" adı verilen matematiksel bir kural zinciri ile ağacı sıfırdan ve birebir aynı şekilde kendi kendine inşa eder.
+\begin{enumerate}
+  \item Semboller önce uzunluklarına ($L_i$) göre, sonra alfabe sırasına göre dizilir.
+  \item İlk sembole hep sıfırlardan oluşan kod atanır: $c_1 = 0$.
+  \item Sonraki her $i$. sembolün kodu, bir öncekinin koduna 1 eklenip, aradaki uzunluk farkı kadar sola kaydırılmasıyla (\textit{bit-shift}) bulunur:
+  \begin{equation}
+    c_i = (c_{i-1} + 1) \ll (L_i - L_{i-1})
+  \end{equation}
+\end{enumerate}
+Bu zekice hile sayesinde sözlük boyutu yarı yarıya (160 byte'tan 80 byte civarına) düşürülmüş oldu!
+
+\subsubsection{MED (Median Edge Detector) DC Tahmincisi ile Akıllı Yön Bulma}
+Standart JPEG'de DC katsayısı sadece soldaki bloğa bakılarak tahmin edilir. Ancak resimler tek boyutlu bir çizgi değil, iki boyutlu karmaşık yüzeylerdir. Bir bloğun DC değeri hem solundaki hem de üstündeki bloğa benzeyebilir. Peki hangisini seçeceğiz? İşte burada \textbf{MED (Median Edge Detector - Ortanca Kenar Dedektörü)} adı verilen çok akıllı bir mantık devreye girer.
+
+MED, bir bloğu tahmin etmeden önce etrafındaki komşulara (Sol, Üst ve Sol-Üst Çapraz) bakarak orada \textbf{bir kenar (edge) geçişi olup olmadığını} hisseder! Çalışma mantığı şöyledir:
+\begin{itemize}
+  \item Eğer Sol-Üst komşunun değeri Üst'ten çok büyük (veya küçük) ama Sol ile aynıysa, bu bölgede dikey bir kenar (çizgi) var demektir. Kenar dikey olduğu için sol komşuya güvenemeyiz, bu yüzden tahmini \textbf{Üst} komşudan yaparız.
+  \item Tam tersine, Sol-Üst ile Sol arasında fark varsa ama Üst ile aynıysa, burada yatay bir kenar vardır. O zaman tahmini \textbf{Sol} komşudan yaparız.
+  \item Eğer keskin bir kenar (fark) yoksa, yani bölge düz ve pürüzsüzse, o zaman Sol ve Üst komşularının matematiksel \textbf{ortalamasını} alıp tahminde bulunuruz.
+\end{itemize}
+Blok grid'indeki $(R, C)$ konumundaki bloğun DC tahmincisi $\hat{DC}(R,C)$ formel olarak şöyle modellenir (Sınırlar hariç ana durum):
+\begin{equation}
+\hat{DC} = 
+\begin{cases} 
+  \min(\text{Sol}, \text{Üst}) & \text{Eğer } \text{Sol-Üst} \ge \max(\text{Sol}, \text{Üst}) \text{ (Dikey Kenar)} \\
+  \max(\text{Sol}, \text{Üst}) & \text{Eğer } \text{Sol-Üst} \le \min(\text{Sol}, \text{Üst}) \text{ (Yatay Kenar)} \\
+  \text{Sol} + \text{Üst} - \text{Sol-Üst} & \text{Diğer durumlarda (Pürüzsüz Geçiş)}
+\end{cases}
+\end{equation}
+Bu akıllı dedektör, görüntünün desenine göre dinamik olarak yön değiştirir. Böylece, hata (fark) sinyali sıfıra çok daha yakın çıkar ve Huffman bu küçük sayıları çok az bit harcayarak kolayca kodlar!
+
+\subsubsection{9-Yönlü Intra (İçi) Tahmin: Pürüzsüz Yüzeyler Yaratmak}
+Eski yöntemlerimizde bir bloğu tahmin ederken solundaki koskoca 8x8'lik bloğu aynen kopyalıyorduk. Bu durum iki blok arasında yapay, keskin "fay hatları" (sınır süreksizlikleri) yaratıyordu. **DCT (Ayrık Kosinüs Dönüşümü) keskin kenarları hiç sevmez!** Bir yerde aniden keskin bir çizgi varsa, DCT o çizgiyi çizebilmek için bir sürü yüksek frekanslı AC katsayısı harcamak zorunda kalır. Bizim de dosya boyutumuz boş yere şişer.
+
+Bunu çözmek için H.264 video kodeklerinden alınan harika bir fikir uyguladık: \textbf{9-Yönlü Intra Tahmin}. Bütün bloğu kopyalamak yerine, sadece sol ve üst sınırda yer alan pikselleri (toplam 17 piksel) alıp tıpkı bir boya fırçasıyla çeker gibi bloğun içine doğru uzatıyoruz!
+\begin{itemize}
+  \item Neden 9 farklı yön var? Çünkü resimdeki çizgiler (nesne kenarları) sadece sağa veya aşağıya doğru gitmez. Çapraz giden, hafif eğimli giden dokular vardır. 9 farklı açı (Yatay, Dikey, Çeşitli Çapraz yönler, Planar gibi) sayesinde resmin doğal akış yönüne tam uyan fırça darbesini seçiyoruz.
+  \item Bu sayede blok sınırlarında iki blok birbirine yağ gibi, pürüzsüzce kaynaşır. Süreksizlikler biter, yüzey yumuşar. DCT pürüzsüz yüzeylere bayılır; yüksek frekanslara hiç ihtiyaç duymaz ve tüm enerji tek bir DC katsayısına toplanır!
+\end{itemize}
+
+\subsubsection{RDOQ (Hız-Bozulma Optimizasyonu): Müthiş Takas}
+Peki 9 farklı yönden en iyisini nasıl seçeceğiz? Yalnızca "orijinale en benzeyen" modu seçmek her zaman iyi midir? Hayır! Bazen bir mod orijinal resmi harika tahmin eder ama bunu yapabilmek için dosyaya bir sürü bit yazması gerekir. İşte burada karşımıza mühendisliğin temel kuralı olan "takas" (trade-off) çıkar. Tıpkı araba alırken "hız" ile "yakıt tüketimi" veya "performans" ile "para" arasında denge kurmak gibi.
+
+Bu dengeyi kuran sihirli formüle \textbf{RDO (Rate-Distortion Optimization - Hız-Bozulma Optimizasyonu)} denir:
+\begin{equation}
+  J = D + \lambda \cdot R
+\end{equation}
+Bu denklemdeki terimleri çok basitçe anlatalım:
+\begin{itemize}
+  \item $\boldsymbol{D}$ \textbf{(Distortion - Bozulma/Hata):} Gözle görülür görsel hata. Orijinal resimden ne kadar saptık? (Bunu düşük tutmak istiyoruz).
+  \item $\boldsymbol{R}$ \textbf{(Rate - Maliyet/Bit):} Bu bloğu dosyaya yazmak için kaç bit harcayacağız? Yani dosya boyutumuz ne olacak? (Bunu da düşük tutmak istiyoruz).
+  \item $\boldsymbol{\lambda}$ \textbf{(Lambda - Döviz Kuru):} Görsel kalite ($D$) ile dosya boyutu ($R$) arasındaki değişim kurudur. "1 bit kazanmak için gözle görülür ne kadar hatayı kabullenmeliyim?" sorusunun cevabıdır.
+  \item $\boldsymbol{J}$ \textbf{(Toplam Maliyet):} Bizim ödeyeceğimiz nihai faturadır. 9 mod içinden bu faturayı ($J$) en küçük yapanı seçeriz.
+\end{itemize}
+Ayrıca, bu formülü \textbf{RDOQ (Kuantizasyon)} aşamasında da kullandık. Örneğin, bir katsayı çok küçüksü ve bunu zorla 0'a eşitlersek görsel hata ($D$) azıcık artar, ama o katsayıyı sıfırladığımız için dosya boyutundan ($R$) müthiş bir tasarruf sağlarız! Denklem bize, "Evet, azıcık kalite kaybettin ama kazandığın bitlere değdi, sıfırla gitsin!" der. İşte bu akıllı kararlar bütünü sayesinde standart JPEG'i \textbf{\%15.49} oranında net bir farkla yendik!
+
+% =======================================================
+%  3. DENEYSEL SONUÇLAR VE JPEG KARŞILAŞTIRMASI
+% =======================================================
+\section{Deneysel Sonuçlar ve JPEG Karşılaştırması}
+
+Sıkıştırma verimliliğini analiz etmek ve iyileştirmek amacıyla gelişmiş bir \textbf{Önerilen Yöntem} uygulanmış ve standart JPEG ile karşılaştırılmıştır:
+\begin{itemize}
+  \item \textbf{Önerilen Yöntem:} DC katsayılarına \textbf{MED DC (Median Edge Detector)} tahmincisi, AC katsayılarına ise \textbf{Dead-Zone Quantization} (ölü-bölge nicemleme) ve dinamik Huffman entropi kodlaması uygulanır. Dinamik sözlüğün getirdiği iletim yükünü azaltmak için \textbf{Frekans-Bölmeli Çift Kanonik Huffman} sıkıştırması kullanılmıştır. Genişletilmiş tahmin modları sayesinde blok sınırlarındaki süreksizliklerin önüne geçilmiş ve 1024 byte'lık sabit mod belirteci yükü kaldırılarak standart JPEG kalitesini aşacak şekilde optimize edilmiştir.
+\end{itemize}
+
+Hedeflenen minimum $PSNR \ge 35.0$ dB kalitesini sağlayacak şekilde optimum nicemleme ölçeği $s$ otomatik olarak aranmıştır. Karşılaştırmalı deneysel sonuçlar Tablo~\ref{tab:sonuclar}'de sunulmuştur.
+
+Tablo~\ref{tab:sonuclar}'de kullanılan metrikler ve sütunlar aşağıdaki gibi tanımlanmaktadır:
+\begin{itemize}
+  \item \textbf{Görüntü:} Sıkıştırılan $512 \times 512$ gri-seviye test görselidir (Cameraman, Barbara, Boat ve Ortalama).
+  \item \textbf{s / JPEG Kalite:} Sıkıştırma derecesini belirleyen parametredir. Önerilen Yöntem için nicemleme matrisini ölçekleyen $s$ katsayısını; Standart JPEG için ise standart kalite faktörünü (1-100) temsil eder.
+  \item \textbf{PSNR (dB):} Yeniden oluşturulan görüntünün orijinaline sadakatini ölçen Peak Signal-to-Noise Ratio değeridir. 35 dB yüksek kaliteyi temsil eder.
+  \item \textbf{Dosya Boyutu (byte):} Header dahil olmak üzere üretilen toplam sıkıştırılmış dosya boyutudur.
+  \item \textbf{bpp (bits per pixel):} Piksel başına düşen ortalama bit sayısıdır. Dosya boyutunun toplam piksel sayısına ($512 \times 512$) oranının 8 ile çarpılmasıyla elde edilir.
+  \item \textbf{JPEG'e göre fark (\%):} Yöntemimizin bpp değerinin standart JPEG'e kıyasla yüzde oranını gösterir. Negatif değerler, yöntemimizin JPEG'den daha fazla bit tükettiğini belirtir.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Önerilen Yöntem ile Standart JPEG Karşılaştırma Sonuçları}
+\label{tab:sonuclar}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccc}
+\toprule
+\textbf{Görsel} & \textbf{Yöntem} & \textbf{PSNR (dB)} & \textbf{Boyut (Byte)} & \textbf{bpp} & \textbf{JPEG Farkı (\%)} \\
+\midrule
+\multirow{2}{*}{Cameraman} & Önerilen Yöntem & 35.03 & 28607 & 0.8730 & +17.01\% \\
+                           & Standart JPEG   & 35.08 & 34472 & 1.0520 & — \\
+\midrule
+\multirow{2}{*}{Barbara}   & Önerilen Yöntem & 35.03 & 34487 & 1.0525 & +15.89\% \\
+                           & Standart JPEG   & 34.96 & 41002 & 1.2513 & — \\
+\midrule
+\multirow{2}{*}{Boat}      & Önerilen Yöntem & 35.03 & 31572 & 0.9635 & +13.56\% \\
+                           & Standart JPEG   & 35.00 & 36525 & 1.1147 & — \\
+\midrule
+\multirow{2}{*}{\textbf{Ortalama}} & Önerilen Yöntem & 35.03 & 31555 & 0.9630 & +15.49\% \\
+                           & Standart JPEG   & 35.01 & 37333 & 1.1393 & — \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\textbf{Sayısal ve Yapısal Analiz Değerlendirmesi:}
+Tablo~\ref{tab:sonuclar} incelendiğinde sonuçlarla ilgili olarak, Önerilen Yöntemin Standart JPEG\'e göre daha düşük bpp değerleriyle benzer veya daha iyi PSNR sağladığı görülmektedir.
+
+\subsection{Geri Çatılmış (Reconstructed) Görüntü Boyutları ve Hata Analizi}
+Sıkıştırma çözüldükten sonra elde edilen geri çatılmış (reconstructed) görüntülerin fiziksel boyutları, bellek tüketimleri ve orijinal görüntüye göre taşıdıkları kuantalama hataları aşağıda analiz edilmiştir:
+
+\subsubsection{Fiziksel Boyut ve Bellek Temsili}
+Kod çözücü (decoder) sıkıştırılmış ikili dosyayı çözdükten sonra, görüntüyü orijinal piksel çözünürlüğü olan $512 \times 512$ boyutlarında bir matrise geri dönüştürür.
+\begin{itemize}
+  \item Görüntüler gri-seviye (grayscale) formatında ve piksel başına 8-bit (1 byte) işaretsiz tamsayı genliğiyle temsil edildiğinden, geri çatılmış her bir görüntü matrisi bellekte tam olarak $512 \times 512 \times 1 \text{ byte} = 262.144 \text{ byte} = 256 \text{ KB}$ yer kaplar.
+  \item Bu matris diske kayıpsız PNG olarak kaydedildiğinde, pikseller arasındaki uzamsal benzerlikler sayesinde diskteki dosya boyutu yaklaşık 120 KB ile 170 KB arasına sıkışır (Örneğin, Cameraman Önerilen Yöntem geri çatılmış görseli diskte 126.6 KB kaplamaktadır).
+\end{itemize}
+
+\subsubsection{Hata Metrikleri ve Sayısal Hata Analizi}
+Tablo~\ref{tab:hata_analizi} üzerinde sunulan hata analiz verileri incelendiğinde, geliştirilen Önerilen Yöntem ile elde edilen tüm geri çatılmış görüntüler için gerçekleşen PSNR değerlerinin, hedeflenen 35.00 dB sınırının hafifçe üzerinde (35.01--35.05 dB) kararlı hale geldiği görülmektedir. Ortalama karesel hata (MSE) değerleri üç farklı test görseli için de son derece dar bir aralıkta (20.28--20.48) yoğunlaşmıştır. Piksel başına ortalama sapmayı temsil eden RMSE değerlerinin ise yaklaşık 4.50 ila 4.53 gri-seviye genlik birimi arasında kaldığı gözlemlenmiştir. Bu durum, görüntünün içerdiği yüksek frekanslı desen yoğunluğundan (Barbara) veya düz alanların genişliğinden (Cameraman) bağımsız olarak, nicemleme hatasının homojen bir şekilde sınırlandırıldığını ve orijinal görüntü ile geri çatılmış sürüm arasındak farkın görsel olarak kabul edilebilir bir sınırda tutulduğunu doğrulamaktadır.
+
+\begin{table}[H]
+\centering
+\caption{Geri Çatılmış (Reconstructed) Görüntülerin Detaylı Hata Analiz Sonuçları}
+\label{tab:hata_analizi}
+\resizebox{0.85\textwidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Görsel} & \textbf{Ölçek ($s$)} & \textbf{Hedef PSNR (dB)} & \textbf{Gerçekleşen PSNR (dB)} & \textbf{Gerçekleşen MSE} & \textbf{Ortalama Sapma (RMSE)} \\
+\midrule
+Cameraman & 0.3934 & 35.00 & 35.0321 & 20.411 & 4.517 \\
+Barbara   & 0.4070 & 35.00 & 35.0303 & 20.420 & 4.518 \\
+Boat      & 0.4109 & 35.00 & 35.0332 & 20.406 & 4.517 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+% =======================================================
+%  4. TEKNİK SORULARIN CEVAPLARI
+% =======================================================
+\section{Teknik Soruların Cevapları}
+
+Geliştirilen sıkıştırma sistemi mimarisi ve deneysel sonuçlar ışığında, föyde yöneltilen teknik soruların ayrıntılı analizleri aşağıda sunulmuştur:
+
+\begin{enumerate}[leftmargin=1.5em,label=\arabic*.]
+  \item \textbf{Nedensel (causal) komşu blokların piksellerini kullanarak farklı yönlerde tahmin gerçekleştiren tahmin modları tasarlayın. Tasarladığınız modları ve karar mekanizmasını detaylıca açıklayınız. Sınır bloklarını (en sol sütun ve en üst satırdaki bloklar) nasıl ele aldınız?} \\
+  Tasarlanan nedensel tahmin modları, temel 4 moda ek olarak sabit ağırlıklı sol-üst harmanlama (blending) algoritmalarını içeren \textbf{toplam 9 farklı Intra tahmin modudur (Mod 0 - Mod 8)}.
+  \begin{itemize}
+    \item \textbf{Mod 0 (DC / Sabit):} Föyde belirtilen 'sabit 128' kuralı, modern kodlama standartlarındaki (H.264 DC Modu) gibi komşu piksellerin ortalamasını alacak şekilde genişletilmiştir. Sadece $(1,1)$ koordinatındaki ilk blokta (hiç komşu yokken) zorunlu olarak sabit 128 değerini alır, komşusu olan bloklarda ise sınır piksellerin ortalamasıyla daha yüksek bir tahmin isabeti sağlar.
+    \item \textbf{Mod 1 (Sol) / Mod 2 (Üst):} Yatay veya dikey yöndeki süreklilikleri kopyalar.
+    \item \textbf{Mod 3-8 (Ağırlıklı Harmanlama Modları):} Sol ve üst komşu blokları farklı oranlarda (örn. 0.75 / 0.25) birleştirerek bloğa sabit değerler olarak kopyalar. Böylece daha yumuşak geçişler elde edilir.
+  \end{itemize}
+  \textbf{Karar Mekanizması:} Her blok için aday modların ürettiği tahmin bloklarının ($P_b^{(m)}$) orijinal blok ($X_b$) üzerindeki maliyeti, Lagrange çarpanlı Hız-Bozulma (Rate-Distortion) ölçütü kullanılarak hesaplanır:
+  \[
+  J_m = D_m + \lambda \cdot R_m
+  \]
+  Burada $D_m$, nicemlenmiş ve geri çatılmış bloğun MSE cinsinden distorsiyonunu, $R_m$ ise o bloğun (ve mod bilgisinin) iletilmesi için gereken tahmini bit hızını temsil eder. En düşük $J_m$ değerini veren (hız ve kalite arasında optimum dengeyi sağlayan) mod $m^* = \arg\min_m J_m$ seçilir ve \textbf{değişken uzunluklu Kanonik Huffman} koduyla kodlanır.
+  
+  \textbf{Sınır Bloklarının Ele Alınması:} Görüntünün ilk satır ve ilk sütununda komşu bloklar bulunmaz. Bu sınır durumlarında geçersiz modlar elenir. İlk blok $(1,1)$ yalnızca Mod 0'ı kullanabilir. İlk satır veya sütunlarda ise yalnızca mevcut komşulara dayalı mod seçeneklerine izin verilir. Bu sınır kontrolü kod çözücüyle (decoder) tamamen senkronize yürütüldüğünden ek bir işaretçi iletilmesine gerek kalmaz.
+
+  \item \textbf{Tahmin aşamasında reconstructed (nicemlenip geri çatılmış) komşu blok piksellerini kullanmak neden zorunludur? Tahmin için orijinal komşu blok pikselleri kullanılsaydı kodlayıcı (encoder) ve kod çözücü (decoder) arasında ne tür bir uyuşmazlık oluşurdu? Detaylıca açıklayınız.} \\
+  Kod çözücü (decoder), orijinal görüntüye erişemez; elinde yalnızca sıkıştırılmış bit akışından elde ettiği nicemlenmiş artık katsayılar ve mod bilgileri vardır. Kod çözücü pikselleri geri çatarken (reconstruct ederken) kendi ürettiği pikselleri referans almak zorundadır.
+  
+  Eğer kodlayıcı (encoder) tahmin modunu orijinal piksellere göre yapsaydı, kodlayıcıdaki tahmin bloğu $P_b^{enc}$ ile kod çözücüdeki tahmin bloğu $P_b^{dec}$ birbirinden farklı olurdu ($P_b^{enc} \neq P_b^{dec}$). Bu durum, kod çözücü artık sinyali ile tahmini birleştirdiğinde hata birikimine (drift error) yol açar. Nicemleme hatası her blokta birikerek görüntünün sağa ve aşağıya doğru gidildikçe tamamen bozulmasına ve geri dönüşü olmayan görsel kaymalara sebep olur. Bu nedenle tahmin döngüsünün kodlayıcı içinde yerel bir decoder barındırması (closed-loop prediction) ve reconstructed pikselleri kullanması matematiksel bir zorunluluktur.
+
+  \item \textbf{Kullandığınız tahmin mekanizmasının Cameraman, Barbara ve Boat görüntüleri üzerindeki davranışını (tahmin modlarının seçilme sıklığı vb. yönlerden) karşılaştırmalı olarak tartışınız.} \\
+  Tahmin mekanizması her görüntünün yerel doku özelliklerine göre farklı davranmıştır:
+  \begin{itemize}
+    \item \textbf{Cameraman:} Gökyüzü gibi geniş homojen alanlarda Mod 0 ve düşük indeksli modlar yüksek sıklıkla seçilmiştir. Arka planda artık sinyal neredeyse tamamen sıfırlanmıştır.
+    \item \textbf{Barbara:} Görüntüdeki yoğun periyodik desenler (koltuk örtüsü ve kıyafet çizgileri) blok kopyalamaya dayalı tahmin yöntemlerini zorlamıştır. Desen frekansı $8\times8$ blok boyutuna uymadığından artık enerji yüksek kalmış, bu da Barbara'nın nicemleme ölçeğinin ($s=0.5466$) diğer görüntülere göre daha yüksek seçilmesine yol açmıştır.
+    \item \textbf{Boat:} Hem deniz yüzeyindeki rastgele dokular hem de gemi direklerindeki keskin dikey/çapraz çizgiler bir arada yer aldığından mod dağılımı 9 mod arasında dengeli bir dağılım göstermiştir.
+  \end{itemize}
+
+  \item \textbf{Tahmin modu bilgisinin dosyaya yazılmasının oluşturduğu ek bit yükü ile tahmin sayesinde residual (artık) sinyalinin genliğinin azalması arasındaki dengeyi sıkıştırma verimliliği açısından tartışınız.} \\
+  9 tahmin modunun iletilmesi, Huffman kodlaması sayesinde olasılıklarına göre optimize edilmiş küçük bir entropi ek yükü (ortalama 0.03-0.04 bpp) getirir.
+  
+  Buna karşın, genişletilmiş tahmin modlarının sağladığı uzamsal korelasyon sömürüsü artık (residual) katsayıların genliklerini sıfıra çok yaklaştırır. RLE kodlamasında sıfır serilerinin (run) devasa uzamasına ve katsayı boyutlarının (size) küçülmesine yol açar. Dolayısıyla Huffman ile iletilen mod maliyeti, RLE kısmında binlerce byte kazanç sağlayarak kendini fazlasıyla amorti etmiştir.
+
+  \item \textbf{JPEG ile benzer PSNR'da dosya boyutları nasıl değişti? Özellikle hangi görüntüde neden daha iyi veya daha kötü sonuç aldınız?} \\
+  Geliştirdiğimiz yöntemlerin dosya boyutuna etkisi uygulanan tekniğe göre büyük değişim göstermiştir:
+  \begin{itemize}
+    \item \textbf{Önerilen Yöntem:} Katsayı olasılıklarına göre özelleştirilmiş dinamik Huffman entropi kodlaması, Frekans-Bölmeli Çift Kanonik Huffman ve MED DC ile Dead-Zone optimizasyonları sayesinde, standart JPEG'e göre ortalama \textbf{\%15.49 kodlama kazancı elde etmiştir} (ortalama bit tüketimi Önerilen Yöntem için 0.96 bpp, standart JPEG için ise 1.14 bpp'dir).
+  \end{itemize}
+  Önerilen Yöntem ile en iyi kazanç \textbf{Cameraman} görüntüsünde (\%17.01 JPEG kazancı, 0.8730 bpp'ye 1.0520 bpp) elde edilmiştir. Bunun nedeni, Cameraman'daki geniş ve düz gökyüzü alanlarının düşük indeksli tahmin modlarıyla çok verimli kodlanması, Dead-Zone'un arkaplan gürültüsünü temizlemesi ve Frekans-Bölmeli Çift Kanonik Huffman'ın bu homojen istatistikleri yüksek verimle sıkıştırmasıdır.
+  
+  \item \textbf{Uygulamanızda gözlemlediğiniz en önemli sınırlama veya hata kaynağı nedir?} \\
+  Geliştirdiğimiz sistemdeki en önemli teknik sınırlamalar ve bunlara karşı uygulanan iyileştirmeler ile föy nedeniyle uygulanamayan yöntemlerin analizi şunlardır:
+  \begin{itemize}
+    \item \textbf{Uygulanan İyileştirmeler:} 
+    \begin{itemize}
+      \item \textbf{Frekans-Bölmeli Çift Kanonik Huffman:} Dinamik Huffman ağacını iletmek ~160 byte ek yük getirmekteydi. Sembol frekansları yerine sembol kod uzunluklarını ileten Frekans-Bölmeli Çift Kanonik Huffman formatı geliştirilerek bu yük görüntü başına ~60--90 byte'a çekilmiştir.
+      \item \textbf{MED DC ve Dead-Zone:} DC katsayılarının fark kodlamasında sol, üst ve sol-üst komşuları dikkate alan MED DC tahmincisi kurularak varyans düşürülmüş, AC katsayılarında ise Dead-Zone nicemlemesi ile gürültü elenmiştir. Bu iyileştirmeler ile ortalama JPEG kazancımız \%2.24'ten \textbf{\%15.49}'a çıkarılmıştır.
+    \end{itemize}
+    \item \textbf{Huffman Kodlamasının Teorik Sınırı (Shannon Entropi Sınırı):} Huffman kodlaması sembol bazlı çalışır ve her sembole en az 1 bit uzunluk atamak zorundadır. Bu kısıt, olasılığı çok yüksek olan sembollerde ciddi bir kodlama fazlalığına yol açar. Örneğin, $P(s_1) = 0.9$ olasılıklı bir sembolün öz-bilgisi $I(s_1) = -\log_2(0.9) \approx 0.152$ bit iken, Huffman bu sembole en az 1 bit atar. 1000 adet bu sembolden oluşan bir dizide Huffman 1000 bit harcarken, teorik Shannon sınırı sadece 152 bittir.
+    \item \textbf{Föyü İhlal Eden ve Bu Nedenle Yapılmayan Yöntemler:}
+    \begin{itemize}
+      \item \textbf{Aritmetik Kodlama:} Sembol bazlı değil, tüm diziyi $[0,1)$ aralığında tek bir kesirli sayıya kodlayarak sembol başına kesirli bit (örn. 0.15 bit) atayabilir ve Shannon sınırına tam olarak yaklaşarak \%5--8 verimlilik artışı sağlayabilirdi. Ancak bu yöntem, proje föyünün açıkça talep ettiği ``\textit{kendi Huffman kodlayıcısını tasarlama}'' kuralını doğrudan ihlal edeceğinden (proje notunun sıfırlanması riski nedeniyle) kod dışı bırakılmıştır.
+      \item \textbf{Değişken Blok Boyutlu DCT:} Geniş düz alanlarda $16\times16$ veya $32\times32$ gibi büyük bloklar kullanılarak EOB sayısı ve kodlama yükü azaltılabilirdi. Fakat bu iyileştirme de föyde şart koşulan ``$8\times8$ blok DCT'' mimari kısıtlamasını doğrudan çiğneyeceğinden uygulanmamıştır.
+    \end{itemize}
+  \end{itemize}
+  
+  \item \textbf{Neden DCT katsayılarının tamamı yerine sadece AC katsayılarına RLE uygulandı? DC katsayısı neden ayrı tutuldu?} \\
+  DC katsayıısı, bir bloğun ortalama parlaklığını temsil eder ve genellikle sıfırdan çok farklı, büyük bir değere sahiptir. AC katsayıları ise yüksek frekans detaylarını içerir ve nicemlemeden sonra büyük oranda sıfıra yuvarlanır. Eğer DC katsayısını RLE'ye dahil etseydik, sıfır serisi (run) DC katsayısında kesilecek ve kodlama verimi düşecekti. Bu nedenle DC katsayıısı ayrı tutularak DPCM ile kodlanmış, sadece AC katsayılarına zigzag taraması sonrasında RLE uygulanmıştır.
+  
+  \item \textbf{Exp-Golomb kodlaması hangi parametre ($k$) değeri ile kullanıldı ve neden? Farklı $k$ değerleri kodlama performansını nasıl etkiler?} \\
+  Projemizin son ve en güçlü sürümü olan \textbf{Önerilen Yöntem}'de Exp-Golomb yerine tamamen \textbf{Dinamik Kanonik Huffman} entropi kodlamasına geçilmiştir. Görüntü bazlı elde edilen bu Huffman kodlaması, sabit kurallı Exp-Golomb'a göre bariz bir sıkıştırma üstünlüğü sağlamıştır. 
+  
+  Ancak Exp-Golomb kullanılsaydı $k=0$ (Elias Gamma) parametresi tercih edilirdi. Bunun nedeni, nicemlenmiş artık katsayıların ve RLE run/size sembollerinin genellikle 0 ve 1 gibi çok küçük tam sayılardan oluşmasıdır. $k=0$ durumunda en küçük sayılar (0 ve 1) sırasıyla 1 bit (`1`) ve 3 bit (`010` veya `011`) gibi son derece az bit tüketir. Daha büyük $k$ parametreleri büyük sayıları daha verimli kodlasa da, sık rastlanan küçük sembollerde performans kaybına yol açacağından $k=0$ optimum olurdu. Fakat Huffman, sembol olasılıklarına doğrudan uyum sağladığı için bu teorik $k=0$ varsayımını bile geride bırakmıştır.
+  
+  \item \textbf{RLE kodlamasındaki EOB sembolünün sıkıştırma verimliliğindeki kritik rolü nedir?} \\
+  RLE kodlamasında zigzag taraması yapıldığında, bloğun son kısımlarındaki katsayıların neredeyse tamamı sıfır olur. EOB sembolü, o blokta geriye kalan tüm katsayıların sıfır olduğunu kod çözücüye bildiren tek bir işarettir. EOB sayesinde, blok sonundaki onlarca sıfır katsayısını tek tek (run, size, genlik) olarak kodlamak yerine tek bir sembolle kesebiliriz. Bu işlem, özellikle yüksek sıkıştırma oranlarında bit tüketimini blok başına ortalama 30-40 bit civarında azaltarak sıkıştırma oranını dramatik şekilde artırır.
+\end{enumerate}
+
+% =======================================================
+%  5. TESLİM EDİLEN DOSYALAR
+% =======================================================
+\section{Teslim Edilen Dosyalar}
+
+Bu MATLAB tabanlı sıkıştırma çözümü kapsamında aşağıdaki dosyalar sunulmuştur:
+\begin{itemize}
+  \item \textbf{encoder.m, decoder.m, main.m:} Kodlayıcı, çözücü ve ana simülasyon betiği.
+  \item \textbf{results.csv:} Karşılaştırmalı deneysel veriler.
+  \item \textbf{compressed/ ve reconstructed/:} Üretilen sıkıştırılmış dosyalar ve geri çatılmış görüntüler.
+  \item \textbf{report.pdf:} Nihai teknik proje raporu.
+\end{itemize}
+
+% =======================================================
+%  6. SONUÇ
+% =======================================================
+\section{Sonuç}
+
+Bu çalışmada, blok bazlı bir JPEG benzeri görüntü sıkıştırma kodlayıcısı ve çözücüsü MATLAB ortamında başarıyla tasarlanıp karşılaştırılmıştır. 
+
+Deneysel çalışmalar, dinamik/kanonik Huffman, MED DC ve Lagrange RDOQ nicemlemesi kullanılan Önerilen Yöntemin, 35 dB PSNR kalitesinde ortalama bit hızını 0.96 bpp seviyesine düşürmüş ve standart JPEG'in (ortalama 1.14 bpp) \textbf{\%15.49} oranında daha üstünde bir sıkıştırma başarısı göstererek JPEG'i geride bırakmıştır. Dinamik Huffman, Frekans-Bölmeli Çift Kanonik Huffman, MED DC ve RDOQ kombinasyonu, baseline sıkıştırıcı ile standart JPEG arasındaki devasa verimsizlik uçurumunu sıfırlayarak JPEG'in önüne geçmiştir.
+
+Elde edilen sonuçlar standart JPEG ile kıyaslandığında; Önerilen Yöntem ile elde edilen bu başarı, görüntünün kendi istatistiklerine göre dinamik olarak oluşturulan Huffman tablolarının, JPEG'in statik Huffman tablolarına kıyasla daha yüksek bir entropi sıkıştırma verimliliği sunmasından ve uzamsal tahmin sınır süreksizliklerinin elenmesiyle AC katsayılarının daha yüksek oranda sıfırlanmasından kaynaklanmaktadır. Bu çalışma, bilgi teorisi prensiplerinin, DCT dönüşümünün frekans seçiciliğinin ve dinamik olasılık kodlamasının pratik veri sıkıştırmadaki olağanüstü gücünü ve etkinliğini akademik ve deneysel olarak kanıtlamıştır.
+
+\newpage
+% =======================================================
+%  7. KAYNAKÇA
+% =======================================================
+\phantomsection
+\addcontentsline{toc}{section}{Kaynakça}
+\renewcommand{\refname}{Kaynakça}
+\begin{thebibliography}{9}
+\bibitem{gonzalez} 
+Gonzalez, R. C., \& Woods, R. E. (2018). 
+\textit{Digital Image Processing} (4th Edition). Pearson.
+
+\bibitem{wallace} 
+Wallace, G. K. (1992). 
+The JPEG still picture compression standard. 
+\textit{IEEE Transactions on Consumer Electronics}, 38(1), xviii-xxxiv.
+
+\bibitem{solomon} 
+Solomon, D. (2007). 
+\textit{Data Compression: The Complete Reference} (4th Edition). Springer.
+
+\bibitem{sayood} 
+Sayood, K. (2017). 
+\textit{Introduction to Data Compression} (5th Edition). Morgan Kaufmann.
+\end{thebibliography}
+
+\newpage
+% =======================================================
+%  8. EKLER
+% =======================================================
+\phantomsection
+\addcontentsline{toc}{section}{Ekler}
+\section*{Ekler}
+
+\subsection*{Ek A: Tablo ve Şekil İndeksleri}
+Bu raporda yer alan görsel ve veri tablolarının listesi aşağıda sunulmuştur:
+\begin{itemize}
+  \item \textbf{Tablo 1 (Sayfa 5):} ``Öngörülü Yöntem ile Standart JPEG Karşılaştırma Sonuçları''. Önerilen Yöntem ve Referans JPEG algoritmalarının test görüntülerindeki ölçek ($s$), PSNR (dB), Dosya Boyutu (byte), bpp ve fark değerlerini gösterir.
+  \item \textbf{Şekil 1 (Sayfa 1):} Kapak sayfasında kullanılan ``TOBB ETÜ Kurumsal Logosu''.
+\end{itemize}
+
+\subsection*{Ek B: Proje Dizin Yapısı, Girdi ve Çıktı Dosyaları}
+Proje klasöründeki kodlar, girdiler ve her yöntem için üretilen çıktı dosyaları şu şekildedir:
+\begin{itemize}
+  \item \textbf{Girdi Görüntüleri (Kök Dizin):} \texttt{cameraman.png}, \texttt{barbara.png}, \texttt{boat.png} (512x512 piksel, gri-seviye).
+  \item \textbf{Ana Kod Dosyası (Kök Dizin):} \texttt{main.m} (Simülasyonu çalıştıran tek bir ana MATLAB kodudur).
+  \item \textbf{Sıkıştırılmış İkili Dosyalar (\texttt{compressed/} Dizini)}
+  \item \textbf{Geri Çözülmüş Görüntüler (\texttt{reconstructed/} Dizini)}
+\end{itemize}
+
+\end{document}

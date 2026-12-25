@@ -1,0 +1,9 @@
+Goruntu,Yontem,s / JPEG kalite,PSNR (dB),Dosya boyutu (byte),bpp,JPEG'e gore fark (%)
+Cameraman,Onerilen yontem (lambda=11),s=0.3934,35.0321,28607,0.8730,17.01
+Cameraman,Standart JPEG,Q=75,35.0805,34472,1.0520,-
+Barbara,Onerilen yontem (lambda=9),s=0.4070,35.0303,34487,1.0525,15.89
+Barbara,Standart JPEG,Q=70,34.9552,41002,1.2513,-
+Boat,Onerilen yontem (lambda=7),s=0.4109,35.0332,31572,0.9635,13.56
+Boat,Standart JPEG,Q=69,34.9966,36525,1.1147,-
+Ortalama,Onerilen yontem,-,35.0318,31555,0.9630,15.49
+Ortalama,Standart JPEG,-,35.0108,37333,1.1393,-

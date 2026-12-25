@@ -1,0 +1,162 @@
+\documentclass[a4paper,11pt]{article}
+
+% -------------------------------------------------------
+%  PAKETLER
+% -------------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{geometry}
+\usepackage{fancyhdr}
+\usepackage[compact]{titlesec}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{multirow}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{float}
+\usepackage{enumitem}
+
+% Profesyonel akademik sayfa yapısı (İçerik kapak hariç 3 sayfa)
+\geometry{a4paper, top=1.6cm, bottom=1.6cm, left=1.6cm, right=1.6cm, includehead, headheight=22pt, headsep=12pt}
+\renewcommand{\baselinestretch}{1.05}
+
+% Calibri benzeri sans-serif font
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+
+% Üstbilgi / Altbilgi
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\includegraphics[height=0.6cm]{tobb_logo.png}}
+\rhead{\small ELE 474 -- Proje 2 Kısa Raporu}
+\cfoot{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% Başlık boşluk ayarları
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.4em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.4em}{}
+\titlespacing*{\section}{0pt}{8pt}{4pt}
+\titlespacing*{\subsection}{0pt}{6pt}{3pt}
+
+\begin{document}
+
+% =======================================================
+%  KAPAK SAYFASI
+% =======================================================
+\begin{titlepage}
+  \pagenumbering{gobble}
+  \centering
+  \vspace*{0.2cm}
+
+  \includegraphics[width=7cm, keepaspectratio]{tobb_logo.png}\\[0.6cm]
+
+  {\large\textbf{TOBB EKONOMİ VE TEKNOLOJİ ÜNİVERSİTESİ}}\\[0.2cm]
+  {\normalsize\textbf{Elektrik-Elektronik Mühendisliği Bölümü}}\\[1.2cm]
+
+  {\Large\textbf{SAYISAL SİNYAL İŞLEME PROJESİ 2}}\\[0.5cm]
+  {\large\textbf{ELE 474 -- KISA TEKNİK RAPOR}}\\[0.2cm]
+  {\normalsize\textbf{Öngörülü JPEG-Benzeri Gri-Seviye Görüntü Sıkıştırma}}\\[1.5cm]
+
+  \begin{tabular}{ll}
+    \textbf{Öğrenci 1:}           & Mohammed Nihad Mahmood Mahmood \\[4pt]
+    \textbf{Öğrenci No:}          & 231210088 \\[4pt]
+    \textbf{Öğrenci 2:}           & Eren Öztürk \\[4pt]
+    \textbf{Öğrenci No:}          & 231201036 \\[4pt]
+    \textbf{Rapor Tarihi:}        & 15 Ağustos 2026 \\[4pt]
+    \textbf{Akademik Dönem:}      & 2025-2026 Bahar Dönemi \\
+  \end{tabular}
+
+  \vspace*{\fill}
+\end{titlepage}
+\newpage
+\pagenumbering{arabic}
+
+\section{Problemin Tanımı ve Amaç}
+Bu proje kapsamında, standart JPEG sıkıştırma algoritmasının 2B DCT, nicemleme, zig-zag tarama ve RLE adımlarını temel alan; ancak bloklar arası uzamsal bağımlılıkları azaltmak amacıyla \textbf{nedensel blok tahmini (causal block prediction)} entegre edilmiş bir kodlayıcı (encoder) ve kod çözücü (decoder) tasarlanmıştır. Amaç, yeniden oluşturulmuş (reconstructed) sol ve üst komşu bloklardan yapılan tahminlerin artık (residual) sinyalinin bit hızı (bpp) ve görüntü kalitesi (PSNR) üzerindeki etkisini incelemektir.
+
+\section{Sistem Mimarisi ve Uygulama Detayları}
+Girdi resimleri $512 \times 512$ gri-seviye (8-bit) görsellerdir. Renk kanalları bulunmadığından YCbCr renk uzayı dönüşümü ve renk seyreltme (chroma subsampling) adımları doğrudan atlanmıştır. Görüntü $8 \times 8$'lik bloklara bölünmüştür. $8 \times 8$ boyutu; piksel korelasyonu, $O(N^2 \log_2 N)$ hızlı DCT hesaplama karmaşıklığı, donanımsal bit kaydırma (bit-shifting) kolaylığı ve İnsan Görsel Sistemi (HVS) duyarlılığı açısından en optimum blok boyutudur.
+
+\subsection{Nedensel Blok Tahmini ve Karar Mekanizması}
+Sıkıştırma ve geri çatma işlemlerinde hata birikimini (drift error) önlemek amacıyla tahmin bloğu ($P_b$), orijinal pikseller yerine yerel geri besleme döngüsünde çözülmüş reconstructed komşulardan üretilir. Bloklar için kullanılan tahmin modları: Sınıf içi sözlü görüşmelerde hocamız tarafından 4'ten fazla mod kullanılmasına izin verildiği belirtilmiştir. Bu doğrultuda, blok sınır süreksizliklerini önlemek amacıyla toplamda \textbf{9 farklı Intra tahmin modu} (sabit ağırlıklı genişletilmiş tahminler) kullanılmıştır. Mod sayısının 4'ü aşması nedeniyle mod bilgisini sabit uzunlukta iletmek yerine, dosya boyutundan tasarruf etmek amacıyla mod indisleri (0-8) için görüntüye özel bir \textbf{Kanonik Huffman} kodlaması kullanılarak değişken uzunluklu sıkıştırma uygulanmıştır.
+En iyi tahmin modu, orijinal blok $X_b$ ile aday tahmin $P_b^{(m)}$ arasındaki Hız-Bozulma maliyeti (Rate-Distortion Cost, $J = D + \lambda \cdot R$) minimize edilerek seçilir ($m^* = \arg\min J_m$). Bu yöntem, sadece hatayı değil, aynı zamanda o modun bit maliyetini de optimize ederek çok daha verimli bir sıkıştırma sağlar. 
+
+\subsection{Dönüşüm, Nicemleme ve Katsayı Kodlama}
+Artık bloğa ($R_b = X_b - P_b$) 2B DCT uygulanarak enerji alçak frekanslarda yoğunlaştırılır. Nicemlenmiş katsayılar $\hat{C}_b = \text{round}(C_b ./ Q)$ iken ters nicemlenmiş katsayılar $\tilde{C}_b = \hat{C}_b \cdot Q$ şeklinde hesaplanır. Burada $Q = \max(1, \text{round}(s \cdot Q_{base}))$ formülüyle hesaplanır ve global kalite ölçeği $s$ ile kontrol edilir. Yuvarlama (rounding) işlemi kayıplı sıkıştırmanın (nicemleme hatasının) temel kaynağıdır (Örneğin $C_b=13$, $Q=10$ iken quantized=1, reconstructed=10 olur; oluşan 3 birimlik hata dekuantalama ile çözülür). Nicemlenen katsayılar zig-zag taranarak RLE ile kodlanır. Sıkıştırma verimliliğini artırmak için gelişmiş bir \textbf{Önerilen Yöntem} uygulanmıştır. DC katsayılarına \textbf{MED (Median Edge Detector)} tahmincisi, AC katsayılarına ise klasik Dead-Zone eşikleme yerine Lagrange tabanlı \textbf{Hız-Bozulma Nicemleme Optimizasyonu (RDOQ)} uygulanır. DC kategorileri, AC RLE sembolleri ve uzamsal tahmin mod indisleri görüntüye özel dinamik Huffman ağaçları üzerinden kodlanır. Sözlük iletim yükünü azaltmak için \textbf{Kanonik Huffman} formatı kullanılmıştır.
+Özel binary dosya formatımız: Magic Number (\texttt{'PJPG'} - 4B), Format sürümü (1B), Yükseklik (2B), Genişlik (2B), Blok boyutu (1B), Ölçek $s$ (4B float), 4 ayrı Kanonik Huffman ağaç tablosu ve sıkıştırılmış bit akışını içerir.
+
+\section{Deneysel Sonuçlar ve Değerlendirme}
+Hedeflenen minimum $PSNR \ge 35.0$ dB kalitesini sağlayacak şekilde optimum nicemleme ölçeği $s$ otomatik olarak taranmış ve karşılaştırmalı deneysel sonuçlar Tablo~\ref{tab:sonuclar_kisa}'de sunulmuştur.
+
+\begin{table}[H]
+\centering
+\caption{Önerilen Yöntem ve Standart JPEG Karşılaştırma Sonuçları}
+\label{tab:sonuclar_kisa}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccc}
+\toprule
+\textbf{Görsel} & \textbf{Yöntem} & \textbf{PSNR (dB)} & \textbf{Boyut (Byte)} & \textbf{bpp} & \textbf{Fark} \\
+\midrule
+\multirow{2}{*}{Cameraman} & Önerilen Yöntem & 35.03 & 28607 & 0.8730 & +17.01\% \\
+                           & Standart JPEG   & 35.08 & 34472 & 1.0520 & — \\
+\midrule
+\multirow{2}{*}{Barbara}   & Önerilen Yöntem & 35.03 & 34487 & 1.0525 & +15.89\% \\
+                           & Standart JPEG   & 34.96 & 41002 & 1.2513 & — \\
+\midrule
+\multirow{2}{*}{Boat}      & Önerilen Yöntem & 35.03 & 31572 & 0.9635 & +13.56\% \\
+                           & Standart JPEG   & 35.00 & 36525 & 1.1147 & — \\
+\midrule
+\multirow{2}{*}{\textbf{Ortalama}} & Önerilen Yöntem & 35.03 & 31555 & 0.9630 & +15.49\% \\
+                           & Standart JPEG   & 35.01 & 37333 & 1.1393 & — \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\textbf{Sayısal Analiz Değerlendirmesi:} Tablo~\ref{tab:sonuclar_kisa} incelendiğinde; önerilen yöntem, Frekans-Bölmeli Çift Huffman ve 2B DC DPCM kullanarak, naif blok kopyalamak yerine \textbf{H.264'ten esinlenen genişletilmiş uzamsal tahmin adayları} kullanarak blok sınır süreksizliklerini büyük oranda gidermiş, ayrıca kuantizasyon aşamasında \textbf{Lagrange çarpanlı Hız-Bozulma Optimizasyonu (RDOQ)} uygulayarak bit hızını ortalama 0.96 bpp seviyesine çekmiştir. Bu sayede Önerilen Yöntem, standart JPEG'den \textbf{\%15.49} oranında daha yüksek bir sıkıştırma verimliliği elde ederek JPEG'i geride bırakmıştır. Sıkıştırma çözüldükten sonra geri çatılan resimlerin çözünürlüğü $512 \times 512$ olup bellekte 256 KB yer kaplar. Ortalama piksel sapması (RMSE) ise yaklaşık 4.53 gri-seviye genlik birimi düzeyindedir. Bu sapma, çoğu yapısal detayda görsel olarak tatmin edici bir kalite sunmaktadır.
+
+\section{Teknik Soruların Cevapları}
+\begin{enumerate}[leftmargin=1.5em,label=\arabic*.]
+  \item \textbf{Tahmin modları arasından seçim nasıl yapıldı? Sınır blokları nasıl ele alındı?} \\
+  Her blok için kullanılabilir \textbf{9 Intra tahmin modu (0--8)} oluşturulmuş ve orijinal blok ile aday tahmin blokları arasındaki Hız-Bozulma (RD) maliyeti ($J = D + \lambda \cdot R$) minimize edilerek en iyi mod seçilmiş ve dinamik Huffman ile kodlanmıştır. Sınır bloklarında (satır/sütun 1) komşular bulunmadığından kullanılamayan modlar devredışı bırakılarak hata önlenmiştir.
+  
+  \item \textbf{Reconstructed komşu blok kullanmak neden zorunludur? Orijinal komşu blok kullanılsaydı ne tür bir uyuşmazlık oluşurdu?} \\
+  Decoder orijinal pikselleri göremez, sadece geri çözülen reconstructed pikselleri görür. Kodlayıcı tahminleri orijinal komşulardan yapsaydı, decoder'daki tahmin bloğu $P_b$ farklı olurdu. Bu durum, artık sinyaliyle birleştirildiğinde birikimli bir hata kaymasına (drift error) ve görüntüde ciddi bozulmalara yol açardı.
+  
+  \item \textbf{Tahmin mekanizması Cameraman, Barbara ve Boat üzerinde nasıl farklı davrandı?} \\
+  *Cameraman* görüntüsünde gökyüzü gibi düz alanlarda tahmin çok başarılı olmuştur. *Barbara* görüntüsündeki yoğun çizgili desenlerde (örtü ve pantolon) kopyalamaya dayalı tahmin başarısız olmuş ve artık enerji yüksek kalmıştır. *Boat* ise hem düz hem kenarlı yapılar barındırdığı için orta performans göstermiştir.
+  
+  \item \textbf{Tahmin modu bilgisinin oluşturduğu ek bit yükü ile residual azalması arasındaki dengeyi tartışın.} \\
+  9 mod bilgisinin Huffman ile iletilmesi küçük bir entropi ek yükü (ortalama 0.03-0.04 bpp) getirir. Ancak uzamsal korelasyonun ve sınır karlanmalarının azalmasıyla artık (residual) katsayıların genlikleri sıfıra çok yaklaşır, RLE kodlamasında devasa bit tasarrufu sağlar. Bu maliyet kendini fazlasıyla amorti eder.
+  
+  \item \textbf{JPEG ile benzer PSNR'da dosya boyutları nasıl değişti? Özellikle hangi görüntüde neden daha iyi veya daha kötü sonuç aldınız?} \\
+  Genişletilmiş 9 adaylı Intra Tahmin, Frekans-Bölmeli Çift Huffman ve RDOQ kullanan Önerilen Yöntem, JPEG'i ortalama \textbf{\%15.49} oranında geçmiştir. En iyi sonuç \textbf{Cameraman} görüntüsünde (\%17.01 JPEG kazancı, 0.8730 bpp'ye 1.0520 bpp) elde edilmiştir, zira geniş gökyüzü alanları düşük indeksli Intra modlarla çok verimli kodlanmıştır.
+  
+  \item \textbf{Uygulamanızda gözlemlediğiniz en önemli sınırlama veya hata kaynağı nedir?} \\
+  En önemli sınırlamalar ve yapılan/yapılamayan iyileştirmeler şunlardır:
+  \begin{itemize}
+    \item \textbf{Uygulanan İyileştirmeler:} Sözlük iletim yükünü azaltmak için \textbf{Kanonik Huffman}, DCT katsayılarını en ideal maliyetle sıfırlamak için Lagrange çarpanlı \textbf{Hız-Bozulma Optimizasyonu (RDOQ)} ve blok kopyalamayı terk edip sınır pikselleriyle pürüzsüz geçiş sağlayan \textbf{genişletilmiş uzamsal tahmin adayları} uygulanmıştır. Bu iyileştirmeler JPEG kazancını \%2.24'ten \textbf{\%15.49}'ye yükseltmiştir.
+    \item \textbf{Föyü İhlal Eden Yöntemler:} Aritmetik Kodlama (Huffman yerine; \%5--8 verimlilik artışı sağlardı) ve değişken blok boyutlu DCT ($16\times16$/$32\times32$; EOB sayısını azaltırdı) föyün ``$8\times8$ blok DCT'' ve ``Huffman kodlama'' isterlerini doğrudan ihlal edeceği için tercih edilmemiştir.
+  \end{itemize}
+\end{enumerate}
+
+\section{Teslim Edilen Dosyalar}
+Bu MATLAB tabanlı sıkıştırma çözümü kapsamında aşağıdaki dosyalar sunulmuştur:
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{encoder.m / decoder.m:} Bit seviyesinde ikili sıkıştırma/geri çatma işlevini yürüten ana kodlar.
+  \item \textbf{main.m / match\_jpeg\_psnr.m:} Simülasyonu koşturan ve JPEG kalitesini otomatik eşleyen fonksiyonlar.
+  \item \textbf{results.csv:} Karşılaştırmalı sayısal sonuç tablosu.
+  \item \textbf{compressed/ / reconstructed/:} Sıkıştırılmış ikili dosyalar ve geri çözülmüş PNG çıktıları.
+\end{itemize}
+
+\section{Sonuç}
+Bu çalışmada, blok bazlı JPEG benzeri görüntü sıkıştırma kodlayıcısı/çözücüsü MATLAB ortamında başarıyla tasarlanmıştır. Deneysel çalışmalar göstermiştir ki, genişletilmiş Intra Tahmin, Frekans-Bölmeli Çift Huffman ve RDOQ kullanan Önerilen Yöntem, ortalama bit hızını 0.96 bpp seviyesine düşürmüş ve standart JPEG'in (ortalama 1.14 bpp) \textbf{\%15.49} oranında önüne geçmiştir. Genişletilmiş tahmin adayları ve Lagrange çarpanlı RDOQ kombinasyonu, baseline sıkıştırıcı ile standart JPEG arasındaki temel kodlayıcıdaki verimsizlikleri gidererek standart JPEG seviyesini aşmıştır.
+
+\begin{thebibliography}{9}
+\bibitem{gonzalez} Gonzalez, R. C., \& Woods, R. E. (2018). \textit{Digital Image Processing} (4th Edition). Pearson.
+\bibitem{wallace} Wallace, G. K. (1992). The JPEG still picture compression standard. \textit{IEEE Trans. Consum. Electron.}, 38(1).
+\end{thebibliography}
+
+\end{document}

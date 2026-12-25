@@ -1,0 +1,181 @@
+ELE 474 - DSP Proje Föyü 
+ 
+ELE 474 / DSP PROJE ÖDEVİ 
+Öngörülü JPEG-Benzeri Gri-Seviye Görüntü Sıkıştırma 
+(Sabit / Görüntü-Genelinde Nicemleme Matrisi ile) 
+Proje ağırlığı Grup yapısı Teslim Tarihi Teslim biçimi 
+Ders başarı notunun 
+%30’u 2 kişi (en fazla 3) 15 Ağustos 2026 Kod + sonuçlar + kısa rapor 
+ 
+Bu sürümde kapsam: Blok-uyarlamalı nicemleme istenmemektedir. Bir görüntü için seçilen nicemleme matrisi / 
+kalite ölçeği tüm 8×8 bloklarda aynı olacaktır. Projenin ana araştırma noktası, yeniden oluşturulmuş sol ve üst komşu 
+bloklardan yapılan nedensel tahmin ve residual (artık) kodlamadır. 
+ 
+1. Amaç ve Kapsam 
+Bu projede, standart JPEG’in DCT tabanlı yapısını temel alan; ancak bloklar arası uzamsal bağımlılığı kullanan bir gri-
+seviye görüntü kodlayıcı ve kod çözücü geliştirmeniz beklenmektedir. Her 8×8 blok için, daha önce yeniden oluşturulmuş 
+sol ve/veya üst komşu bloklardan bir tahmin üretilecek; blok yerine tahmin hatası DCT, nicemleme ve kayıpsız kodlama 
+adımlarından geçirilerek saklanacaktır. 
+Projenin iki ana öğrenme hedefi şunlardır: i) DCT, nicemleme, zig-zag tarama, run-length encoding (RLE) ve yeniden 
+oluşturma zincirini uygulamak; ii) tahmin ve residual kodlamanın bit oranı / görüntü kalitesi üzerindeki etkisini ölçmek. 
+2. Test Görüntüleri ve Girdi Koşulları 
+Değerlendirme üç adet aynı boyutlu, 8-bit gri-seviye test görüntüsü üzerinden yapılacaktır. Görseller ders sorumlusu 
+tarafından PNG veya BMP olarak paylaşılacaktır. Önerilen görüntü seti aşağıdadır. 
+Görüntü Önerilen boyut 
+Cameraman 512×512 
+Barbara 512×512 
+Boat 512×512 
+ 
+• Renkli görüntüler kullanılmayacaktır. Test görüntüleri 0–255 aralığında 8-bit gri-seviye örneklerden oluşacaktır. 
+• Görüntü boyutları 8’in katı olacaktır. Sıfır dolgusu (padding) gerekmesi beklenmez. 
+• Değerlendirme sırasında aynı test görselleri kullanılacaktır; sonuçlar yalnızca görsel olarak değil, üretilen bit akışı 
+üzerinden de denetlenecektir. 
+3. Kodlayıcı (Encoder) Yapısı 
+Görüntü soldan sağa ve yukarıdan aşağıya doğru 8×8 bloklara ayrılacaktır. Her blok için aşağıdaki zincir uygulanmalıdır. 
+1. Mevcut blok için nedensel bir tahmin bloğu P_b üretin. 
+2. Gerçek blok X_b ile tahmin bloğu arasındaki residual bloğunu hesaplayın. 
+3. Residual bloğa 2B DCT uygulayın. 
+4. Tüm görüntü için sabit olan nicemleme matrisi ile DCT katsayılarını nicemleyin. 
+5. Nicemlenmiş katsayıları zig-zag sırası ile tarayın ve RLE ile kodlayın. 
+6. Tahmin modu, gerekli başlık bilgileri ve katsayı kodları ile kendi ikili bit akışınızı oluşturun. 
+7. Kod çözücüde aynı tahmini yalnızca daha önce yeniden oluşturulmuş bloklardan üretin; residual’ı çözerek mevcut 
+bloğu yeniden oluşturun. ELE 474 - DSP Proje Föyü 
+ 
+3.1 Sabit Nicemleme Matrisi 
+Bu projede her görüntü için yalnızca bir adet nicemleme matrisi kullanılacaktır. Blok başına farklı Q matrisi, blok 
+aktivitesine göre Q seçimi veya Q-indeksi iletimi istenmez ve kullanılmamalıdır. Görüntü başına global bir ölçek katsayısı 
+s seçeilebilir. 
+Q = max(1, round(s · Q_base)) 
+Burada s, ilgili sıkıştırılmış görüntü için tek bir değerdir. Örneğin s=0.7 daha yüksek kalite / daha büyük dosya, s=1.6 daha 
+düşük kalite / daha küçük dosya üretebilir. Kullanılan s değeri dosya başlığında veya sonuç CSV dosyasında 
+belirtilmelidir. 
+Önerilen temel parlaklık nicemleme matrisi Q_base 
+16 11 10 16 24 40 51 61 
+12 12 14 19 26 58 60 55 
+14 13 16 24 40 57 69 56 
+14 17 22 29 51 87 80 62 
+18 22 37 56 68 109 103 77 
+24 35 55 64 81 104 113 92 
+49 64 78 87 103 121 120 101 
+72 92 95 98 112 100 103 99 
+ 
+3.2 Nedensel Blok Tahmini 
+Tahmin yalnızca kod çözücünün de erişebileceği bilgilere dayanmalıdır. Bu nedenle sol ve üst tarafta bulunan orijinal 
+bloklar değil, daha önce yeniden oluşturulmuş bloklar kullanılacaktır. Her blok için aşağıdaki dört mod zorunludur. 
+Mod Tahmin tanımı Kullanılabildiği durum İletilecek bilgi 
+0 Sabit blok: tüm örnekler 128 Her blokta 2 bit mod bilgisi 
+1 Sol yeniden oluşturulmuş blok Sol komşu varsa 2 bit mod bilgisi 
+2 Üst yeniden oluşturulmuş blok Üst komşu varsa 2 bit mod bilgisi 
+3 Sol ve üst blokların örnek bazında ortalaması Her iki komşu varsa 2 bit mod bilgisi 
+ 
+R_b = X_b − P_b 
+4. Dönüşüm, Nicemleme ve Bit Akışı 
+4.1 DCT ve Nicemleme 
+Tahmin hatası R_b için 2B DCT uygulanacaktır. Tahmin modu 0 iken P_b=128 olduğundan, klasik JPEG’deki seviye 
+kaydırma etkisi doğal olarak residual tanımının içinde yer alır. Nicemlenmiş katsayılar aşağıdaki gibi elde edilebilir. 
+C_b = DCT2(R_b),        Ĉ_b = round(C_b ./ Q) 
+Burada ./ eleman bazlı bölmeyi göstermektedir. Kod çözücüde ters nicemleme ve IDCT kullanılır. 
+4.2 Zig-Zag, RLE ve Bit Akışı 
+Her blokta nicemlenmiş 8×8 katsayı matrisi zig-zag düzeni ile 64 elemanlı bir diziye çevrilmelidir. Ardışık sıfırlar run-
+length encoding ile kodlanmalıdır. Kendi dosya formatınızda en az aşağıdaki alanlar yer almalıdır. 
+Bit akışı alanı Zorunluluk Açıklama 
+Magic number / sürüm Zorunlu Dosyanın kendi formatınıza ait olduğunu belirtir. 
+Görüntü boyutu Zorunlu Genişlik, yükseklik ve blok boyutu. ELE 474 - DSP Proje Föyü 
+ 
+Bit akışı alanı Zorunluluk Açıklama 
+Global s veya Q bilgisi Zorunlu Tüm bloklar için aynı olan nicemleme parametresi. 
+Blok tahmin modu Zorunlu Her blok için seçilen 0–3 arası mod. 
+RLE katsayı verisi Zorunlu Zig-zag sırasındaki sıfır koşuları ve katsayılar. 
+Blok sonu işareti / eşdeğeri Zorunlu Bir bloğun bittiğini güvenilir biçimde belirtir. 
+ 
+• RLE sonrası katsayı değeri için sabit uzunluklu signed integer gösterimi kullanılabilir. 
+• Kendi Huffman kodlayıcınızı eklemek zorunlu değildir.  
+• Hazır JPEG/PNG/WebP yazıcısı, ZIP/GZIP veya işletim sistemi sıkıştırması öğrencinin kendi bit akışını küçültmek için 
+kullanılamaz. 
+5. Kod Çözücü (Decoder) Gereksinimleri 
+Kod çözücü, yalnızca kendi oluşturduğunuz sıkıştırılmış dosyayı kullanarak görüntüyü yeniden oluşturmalıdır. Kod 
+çözücüde orijinal görüntüye, kodlayıcı ara değişkenlerine veya dış dosyalara erişim olmayacaktır. 
+1. Başlıktaki görüntü bilgilerini ve global nicemleme parametresini okuyun. 
+2. Her blok için mod bilgisini alıp yalnızca daha önce yeniden oluşturulmuş komşulardan P_b üretin. 
+3. RLE verisini çözün, ters zig-zag uygulayın ve nicemlenmiş katsayıları 8×8 biçimine getirin. 
+4. Ters nicemleme ve IDCT sonrasında tahmini ekleyin. 
+5. Sonucu [0,255] aralığına kırpın ve sonraki blokların tahmininde kullanın. 
+X̂_b = clip(P_b + IDCT2(Q ⊙ Ĉ_b), 0, 255) 
+6. Standart JPEG ile Aynı PSNR’da Karşılaştırma 
+Her test görüntüsü için kendi yönteminizi standart JPEG ile benzer kalite düzeyinde karşılaştırmanız gerekir. Standart 
+JPEG yalnızca karşılaştırma amacıyla kullanılabilir; kendi kodlayıcınızın içinde kullanılamaz. 
+• Önce kendi yönteminizle görüntüyü sıkıştırın ve PSNR değerini hesaplayın. Kendi yönteminiz için hedef kalite koşulu: 
+her görüntüde PSNR ≥ 35 dB. 
+• Ardından JPEG kalite parametresini 1–100 aralığında tarayın. Kendi yönteminizin PSNR değerine en yakın JPEG 
+çıktısını seçin. 
+• Raporunuzda PSNR farkını ayrıca verin. Mümkün olduğunda |PSNR_önerilen − PSNR_JPEG| ≤ 0.25 dB olmalıdır; 
+daha yakın bir kalite değeri yoksa en yakın JPEG sonucu kabul edilir. 
+• Kıyaslamada JPEG dosyasının gerçek dosya boyutu kullanılacaktır. Kendi yönteminizde ise oluşturduğunuz bit 
+akışının gerçek byte sayısı kullanılacaktır. 
+6.1 Ölçütler 
+MSE = (1 / MN) · ΣᵢΣⱼ [I(i,j) − Î(i,j)]² 
+PSNR = 10 log₁₀(255² / MSE) 
+bpp = (8 · sıkıştırılmış dosya boyutu [byte]) / (M · N) 
+JPEG’e göre fark (%) = 100 · (bpp_JPEG − bpp_önerilen) / bpp_JPEG 
+7. Sonuç Tablosu 
+Her üç görüntü için aşağıdaki tablo results.csv dosyasında ve kısa raporda yer almalıdır. 
+Görüntü Yöntem s / JPEG kalite PSNR (dB) Dosya boyutu (byte) bpp JPEG’e göre fark (%) 
+Cameraman Önerilen yöntemin      
+Cameraman Standart JPEG      ELE 474 - DSP Proje Föyü 
+ 
+Görüntü Yöntem s / JPEG kalite PSNR (dB) Dosya boyutu (byte) bpp JPEG’e göre fark (%) 
+Barbara Önerilen yöntemi      
+Barbara Standart JPEG      
+Boat Önerilen yöntemi      
+Boat Standart JPEG      
+Ortalama — — — —   
+ 
+8. Değerlendirme (Toplam 100 Puan) 
+Bu proje ders başarı notuna 30 puan olarak yansıtılacaktır. JPEG’i geçmek zorunlu değildir; doğru çalışan sistem, doğru 
+ölçüm ve teknik yorum temel önceliktir. 
+Kriter Beklenen çıktı Puan 
+Temel DCT-JPEG zinciri 8×8 bloklama, DCT/IDCT, sabit global Q, ters nicemleme ve doğru yeniden oluşturma 40 
+Zig-zag, RLE ve bit akışı Kendi dosya formatı, güvenilir kodlama/çözme, gerçek byte sayısı 20 
+Nedensel tahmin ve residual coding 4 mod, reconstructed komşu bloklar, mod bilgisinin kodlanması 20 
+Karşılaştırma Otomatik JPEG kalite taraması, PSNR ve bpp raporu 20 
+Toplam  100 
+ 
+Notlandırma ilkesi: JPEG’den daha az yer kaplama, zorunlu bir baraj değildir. Ancak doğru uygulama sonrasında 
+anlamlı bir rate–distortion iyileştirmesi ve bunu açıklayan sağlam analiz, rapor ve kod kalitesi değerlendirmesinde 
+olumlu dikkate alınır. 
+ 
+9. Teslim Edilecek Dosyalar 
+Dosya / klasör İçerik 
+encoder.m / encoder.py Görüntüden kendi ikili bit akışınızı üreten kod. 
+decoder.m / decoder.py Sıkıştırılmış dosyadan görüntüyü yeniden oluşturan kod. 
+main.m / main.py Üç görüntüyü kodlayan, çözen, ölçen ve sonuç CSV’sini üreten ana betik. 
+match_jpeg_psnr.m / .py JPEG kalite parametresini tarayıp hedef PSNR’a en yakın sonucu bulan fonksiyon. 
+compressed/ Her test görüntüsü için kendi sıkıştırılmış ikili dosyanız. 
+reconstructed/ Her test görüntüsü için yeniden oluşturulmuş gri-seviye çıktı. 
+results.csv Bölüm 7’deki tüm ölçümleri içeren tablo. 
+report.pdf En fazla 3 sayfalık teknik rapor. 
+README.txt / README.md Çalıştırma adımları, kullanılan dil/sürüm ve bağımlılıklar. 
+ 
+10. Kısa Teknik Raporda Cevaplanacak Sorular 
+1. Tahmin modları arasından seçim nasıl yapıldı? Sınır blokları nasıl ele alındı? ELE 474 - DSP Proje Föyü 
+ 
+2. Reconstructed komşu blok kullanmak neden zorunludur? Orijinal komşu blok kullanılsaydı ne tür bir uyuşmazlık 
+oluşurdu? 
+3. Tahmin mekanizması Cameraman, Barbara ve Boat üzerinde nasıl farklı davrandı? 
+4. Tahmin modu bilgisinin oluşturduğu ek bit yükü ile residual azalması arasındaki dengeyi tartışın. 
+5. JPEG ile benzer PSNR’da dosya boyutları nasıl değişti? Özellikle hangi görüntüde neden daha iyi veya daha kötü 
+sonuç aldınız? 
+6. Uygulamanızda gözlemlediğiniz en önemli sınırlama veya hata kaynağı nedir? 
+11. Uygulama Kısıtları ve Öneriler 
+Konu Kural / öneri 
+DCT / IDCT MATLAB dct2/idct2 veya Python eşdeğeri fonksiyonlar kullanılabilir. Bu proje DCT’nin el ile türetilmesini 
+değil, kodlama zincirinin tasarlanmasını ölçer. 
+Kendi bit akışı Dosya formatı kendi tasarımınız olmalıdır. Sadece bellekte diziler tutmak yeterli değildir; dosyaya yazıp 
+yeniden okuyarak çözme yapılmalıdır. 
+Sabit quantization Bir görüntüde bütün bloklar aynı Q matrisini kullanmalıdır. Blok başına Q seçimi bu ödevin kapsamı 
+dışındadır. 
+Hazır codec kullanımı imwrite(..., JPEG) veya Pillow/OpenCV JPEG yazımı yalnızca karşılaştırma aşamasında serbesttir. Sizin 
+tasarlayacağınız encoder/decoder zincirinde yasaktır. 
+Entropy coding RLE zorunludur. Kendi Huffman kodlayıcısı zorunlu değildir; eklenirse raporda açıkça belirtilmelidir. 
+ 
+Başarılar. 
